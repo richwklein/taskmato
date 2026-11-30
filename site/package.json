@@ -4,7 +4,7 @@
   "description": "Taskmato marketing site — GitHub Pages",
   "version": "1.8.0",
   "type": "module",
-  "packageManager": "pnpm@10.24.0",
+  "packageManager": "pnpm@11.29.0",
   "scripts": {
     "upgrade:astro": "npx @astrojs/upgrade",
     "upgrade:tailwind": "npx @tailwindcss/upgrade",
