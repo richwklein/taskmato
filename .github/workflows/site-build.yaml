@@ -38,7 +38,7 @@ jobs:
 
       - name: Enable pnpm
         if: steps.changes.outputs.relevant == 'true'
-        run: corepack enable && corepack prepare pnpm@10.24.0 --activate
+        run: corepack enable && corepack prepare pnpm@11.29.0 --activate
 
       - name: Install dependencies
         if: steps.changes.outputs.relevant == 'true'
