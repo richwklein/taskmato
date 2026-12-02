@@ -70,6 +70,9 @@ final class ObsidianProvider: WritableTaskProvider {
 
   private let store: SettingsStore
   private let parser = ObsidianTaskParser()
+  /// File access for write operations; not `private` because `ObsidianProvider+Writable.swift`
+  /// writes through it.
+  let fileIO: any ObsidianFileIO = ObsidianPlainFileIO()
   private let updates = MulticastAsyncStream<[TaskItem]>()
   private var fsEventStream: FSEventStreamRef?
   private let debouncer = Debouncer()
@@ -194,24 +197,20 @@ final class ObsidianProvider: WritableTaskProvider {
   /// Resolves duplicate content fingerprints with the persisted line as a non-authoritative hint.
   func resolve(_ ref: TaskRef, among tasks: [TaskItem]) -> TaskItem? {
     let candidates = tasks.filter { matches(ref, to: $0) }
-    guard candidates.count > 1,
-      let lineNumber = ObsidianTaskIdentity.parseNativeID(ref.nativeID)?.lineNumber
-    else { return candidates.first }
-    let ranked = candidates.sorted {
-      distance(from: lineNumber, to: $0) < distance(from: lineNumber, to: $1)
-    }
-    guard distance(from: lineNumber, to: ranked[0]) < distance(from: lineNumber, to: ranked[1])
-    else {
+    let selection = ObsidianTaskIdentity.selectCandidate(
+      lineNumbers: candidates.map {
+        ObsidianTaskIdentity.parseNativeID($0.id.nativeID)?.lineNumber
+      },
+      lineHint: ObsidianTaskIdentity.parseNativeID(ref.nativeID)?.lineNumber
+    )
+    switch selection {
+    case .chosen(let position):
+      return candidates[position]
+    case .missingHint:
+      return candidates.first
+    case .none, .tie:
       return nil
     }
-    return ranked[0]
-  }
-
-  private func distance(from lineNumber: Int, to task: TaskItem) -> Int {
-    guard let currentLine = ObsidianTaskIdentity.parseNativeID(task.id.nativeID)?.lineNumber else {
-      return Int.max
-    }
-    return abs(currentLine - lineNumber)
   }
 
   // MARK: - ClosableTaskProvider
@@ -403,81 +402,17 @@ final class ObsidianProvider: WritableTaskProvider {
     try await Task.detached(priority: .userInitiated) { [weak self] in
       guard let self else { return }
       try self.withVaultAccess(vaultURL) { _ in
-        var lines = try String(contentsOf: fileURL, encoding: .utf8)
-          .components(separatedBy: "\n")
-
-        let matches = Self.matchingLines(
-          lines, identity: identity, from: fromCheckbox, replacement: toCheckbox,
-          fallbackFrom: fallbackFrom)
-        let target = try Self.selectTarget(matches, lineNumber: identity.lineNumber, ref: ref)
-        let (targetIndex, rewritten) = target
-        lines[targetIndex] = rewritten
-        let updated = lines.joined(separator: "\n")
-        try Data(updated.utf8).write(to: fileURL, options: [])
+        let lines = try ObsidianLineEditor.rewriteCheckbox(
+          in: try self.fileIO.readLines(at: fileURL),
+          identity: identity,
+          from: fromCheckbox,
+          to: toCheckbox,
+          fallbackFrom: fallbackFrom,
+          ref: ref.nativeID
+        )
+        try self.fileIO.write(lines, to: fileURL)
       }
     }.value
-  }
-
-  /// Swaps the checkbox in `line` from `fromCheckbox` to `toCheckbox`, handling both
-  /// unordered (`- [checkbox] `) and ordered (`N. [checkbox] `) list formats.
-  /// Returns the rewritten line, or `nil` if no matching checkbox was found.
-  private nonisolated static func rewriteLine(
-    _ line: String,
-    from fromCheckbox: String,
-    to toCheckbox: String
-  ) -> String? {
-    let unordered = "- [\(fromCheckbox)] "
-    if line.hasPrefix(unordered) {
-      return "- [\(toCheckbox)] " + line.dropFirst(unordered.count)
-    }
-    var idx = line.startIndex
-    while idx < line.endIndex, line[idx].isNumber {
-      idx = line.index(after: idx)
-    }
-    guard idx > line.startIndex else { return nil }
-    let numPart = String(line[..<idx])
-    let remainder = String(line[idx...])
-    let orderedSuffix = ". [\(fromCheckbox)] "
-    guard remainder.hasPrefix(orderedSuffix) else { return nil }
-    return numPart + ". [\(toCheckbox)] " + remainder.dropFirst(orderedSuffix.count)
-  }
-
-  private nonisolated static func rewrittenLine(
-    _ line: String, from: String, replacement: String, fallbackFrom: String?
-  ) -> String? {
-    rewriteLine(line, from: from, to: replacement)
-      ?? fallbackFrom.flatMap { rewriteLine(line, from: $0, to: replacement) }
-  }
-
-  private nonisolated static func matchingLines(
-    _ lines: [String], identity: ObsidianTaskIdentity.Components,
-    from: String, replacement: String, fallbackFrom: String?
-  ) -> [(Int, String)] {
-    lines.enumerated().compactMap { index, line in
-      if let fingerprint = identity.fingerprint {
-        guard ObsidianTaskIdentity.fingerprint(for: line) == fingerprint else { return nil }
-      } else {
-        guard identity.lineNumber == index + 1 else { return nil }
-      }
-      guard
-        let rewritten = rewrittenLine(
-          line, from: from, replacement: replacement, fallbackFrom: fallbackFrom)
-      else { return nil }
-      return (index, rewritten)
-    }
-  }
-
-  private nonisolated static func selectTarget(
-    _ matches: [(Int, String)], lineNumber: Int?, ref: TaskRef
-  ) throws -> (Int, String) {
-    guard !matches.isEmpty else { throw ObsidianProviderError.taskNotFound(ref.nativeID) }
-    guard matches.count > 1 else { return matches[0] }
-    guard let lineNumber else { throw ObsidianProviderError.ambiguousTaskRef(ref.nativeID) }
-    let ranked = matches.sorted { abs($0.0 + 1 - lineNumber) < abs($1.0 + 1 - lineNumber) }
-    let bestDistance = abs(ranked[0].0 + 1 - lineNumber)
-    guard ranked.dropFirst().first.map({ abs($0.0 + 1 - lineNumber) > bestDistance }) ?? true
-    else { throw ObsidianProviderError.ambiguousTaskRef(ref.nativeID) }
-    return ranked[0]
   }
 }
 

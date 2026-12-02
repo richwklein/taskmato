@@ -457,6 +457,30 @@ nonisolated enum ObsidianTaskIdentity {
     return Components(fileRelativePath: fileRelativePath, fingerprint: nil, lineNumber: lineNumber)
   }
 
+  /// The outcome of choosing one task among candidates that share a content fingerprint.
+  enum CandidateSelection: Equatable {
+    /// No candidate matched.
+    case none
+    /// The candidate at this position in the candidate list was chosen.
+    case chosen(Int)
+    /// Several candidates matched and the reference carried no line hint.
+    case missingHint
+    /// Several candidates sat equally close to the line hint.
+    case tie
+  }
+
+  /// Chooses the candidate whose line is nearest `lineHint`, the shared rule for every read and
+  /// write that resolves a native ID; a candidate with no known line ranks last.
+  static func selectCandidate(lineNumbers: [Int?], lineHint: Int?) -> CandidateSelection {
+    guard lineNumbers.count > 1 else { return lineNumbers.isEmpty ? .none : .chosen(0) }
+    guard let lineHint else { return .missingHint }
+    let distances = lineNumbers.map { $0.map { abs($0 - lineHint) } ?? Int.max }
+    guard let best = distances.min(), distances.filter({ $0 == best }).count == 1,
+      let position = distances.firstIndex(of: best)
+    else { return .tie }
+    return .chosen(position)
+  }
+
   /// Returns the line content without its unordered or ordered checkbox marker.
   static func stripTaskMarker(from line: String) -> String {
     for prefix in ["- [ ] ", "- [x] ", "- [X] "] where line.hasPrefix(prefix) {
