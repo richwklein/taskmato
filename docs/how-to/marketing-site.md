@@ -18,6 +18,26 @@ The dev server starts at `http://localhost:3000`.
 
 From `site/`, use the pinned pnpm version to run `pnpm update`. Review the manifest and lockfile diff, then run `pnpm install --frozen-lockfile`, `pnpm run verify`, and `pnpm run test:coverage`. Commit the approved manifest and lockfile together. New releases must be at least five days old; keep TypeScript on version 6 until the constraints documented in Dependabot's configuration permit a major update.
 
+### Weekly lockfile refresh
+
+The workflow runs Mondays at 09:17 UTC and supports manual dispatch. It
+refreshes only `site/pnpm-lock.yaml` using the pinned Corepack pnpm, a seven-day
+release-age window, and no dependency scripts. It preserves manifest ranges
+and the TypeScript hold. The release bot needs its GitHub App installed with
+repository contents and pull-request write permissions and the
+`RELEASE_BOT_CLIENT_ID` and `RELEASE_BOT_PRIVATE_KEY` secrets configured.
+
+From `site/`, the equivalent generation command is:
+
+```sh
+corepack pnpm update --lockfile-only --ignore-scripts --no-save --depth Infinity --minimum-release-age 10080
+```
+
+Review the lockfile and any new install-script versions, and require normal CI
+before merging. This whole-lock refresh complements the grouped Dependabot
+version and security pull requests and keeps their existing schedules and
+cooldowns in place.
+
 ## Building for production
 
 ```bash
