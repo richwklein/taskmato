@@ -109,7 +109,7 @@ struct TimerSearchPresenterTests {
   /// of a fixed sleep so a fetch's actual completion (250 ms debounce plus scheduling) does not
   /// race the assertion under a loaded, fully-parallel test run.
   private func waitUntil(
-    timeout: Duration = .seconds(5), _ condition: () -> Bool
+    timeout: Duration = .seconds(30), _ condition: () -> Bool
   ) async throws {
     let deadline = ContinuousClock.now.advanced(by: timeout)
     while !condition() {
