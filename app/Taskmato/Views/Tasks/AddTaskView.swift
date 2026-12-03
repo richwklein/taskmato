@@ -22,6 +22,8 @@ struct AddTaskView: View {
   var taskToEdit: TaskItem?
   /// List to pre-select in add mode. Ignored when `taskToEdit` is non-nil.
   var initialListID: String?
+  /// The task a new subtask nests under. Ignored when `taskToEdit` is non-nil.
+  var parent: TaskItem?
 
   @State private var title = ""
   @State private var notes = ""
@@ -39,8 +41,11 @@ struct AddTaskView: View {
 
   private var isEditing: Bool { taskToEdit != nil }
   /// Subtasks inherit their parent's list and section, so those pickers are hidden.
-  private var isSubtaskEdit: Bool { taskToEdit?.parentID != nil }
-  private var sheetTitle: String { isEditing ? "Edit Task" : "New Task" }
+  private var isSubtaskEdit: Bool { taskToEdit?.parentID != nil || (!isEditing && parent != nil) }
+  private var sheetTitle: String {
+    if isEditing { return "Edit Task" }
+    return parent == nil ? "New Task" : "New Subtask"
+  }
   private var submitLabel: String { isEditing ? "Save" : "Add Task" }
 
   private var canSubmit: Bool {
@@ -58,7 +63,12 @@ struct AddTaskView: View {
       Text(sheetTitle)
         .font(.sheetTitle)
 
-      if !isEditing {
+      if !isEditing, let parent {
+        Text("Under \(parent.title)")
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+      } else if !isEditing {
         Text("Adding to \(provider.displayName)")
           .font(.callout)
           .foregroundStyle(.secondary)
@@ -315,6 +325,11 @@ struct AddTaskView: View {
     }
     draft.listID = selectedListID.isEmpty ? nil : selectedListID
     draft.section = selectedSection
+    if !isEditing, let parent {
+      draft.parentID = parent.id
+      draft.listID = parent.list?.id
+      draft.section = parent.section
+    }
     draft.format = provider.contentFormat
     // Dismiss only after the write completes — dismissing first (as this used to) races the
     // sheet's `isAddingTask`-driven refresh against the provider write: for an in-process

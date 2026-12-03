@@ -104,6 +104,14 @@ extension TaskDetailView {
         Label(AppLabels.Task.edit.title, systemImage: AppLabels.Task.edit.systemImage)
       }
     }
+    if registry.writableProvider(for: task.id)?.supportsSubtasks == true {
+      Button {
+        subtaskParent = task
+      } label: {
+        Label(
+          AppLabels.Task.addSubtask.title, systemImage: AppLabels.Task.addSubtask.systemImage)
+      }
+    }
     openInProviderItem(for: task)
     Divider()
     if registry.writableProvider(for: task.id) != nil {

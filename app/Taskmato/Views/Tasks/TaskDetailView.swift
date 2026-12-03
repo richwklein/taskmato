@@ -47,6 +47,9 @@ struct TaskDetailView: View {
   @State var isEditingTask = false
   /// Not `private`: `TaskDetailContextMenu.swift`'s "Edit…" item sets this.
   @State var taskToEdit: TaskItem?
+  /// The task a new subtask is being added under. Not `private`: `TaskDetailContextMenu.swift`'s
+  /// "Add Subtask" item sets this.
+  @State var subtaskParent: TaskItem?
   /// Whether the completed-task section is visible. Not `private`: grid selection navigation in
   /// `TaskDetailSelection.swift` includes completed tasks when this is true.
   @State var showCompleted = false
@@ -125,6 +128,16 @@ struct TaskDetailView: View {
           AddTaskView(
             provider: provider, destinationResolver: destinationResolver,
             isPresented: $isEditingTask, errorPresenter: errorPresenter, taskToEdit: task)
+        }
+      }
+      .sheet(item: $subtaskParent) { parent in
+        if let provider = registry.writableProvider(for: parent.id) {
+          AddTaskView(
+            provider: provider, destinationResolver: destinationResolver,
+            isPresented: Binding(
+              get: { subtaskParent != nil },
+              set: { if !$0 { subtaskParent = nil } }),
+            errorPresenter: errorPresenter, parent: parent)
         }
       }
       .toolbar {
@@ -237,6 +250,9 @@ struct TaskDetailView: View {
       }
       .onChange(of: isEditingTask) { _, editing in
         if !editing { Task { await refresh() } }
+      }
+      .onChange(of: subtaskParent) { _, parent in
+        if parent == nil { Task { await refresh() } }
       }
       .onChange(of: registry.enabledIDs) { _, _ in Task { await refresh() } }
       .onChange(of: sidebarSelection.selection) { _, _ in

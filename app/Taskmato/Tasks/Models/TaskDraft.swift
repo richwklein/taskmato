@@ -37,4 +37,8 @@ nonisolated struct TaskDraft {
   /// An optional sub-grouping within the target list (e.g. a markdown heading in Obsidian).
   /// `nil` targets the list's top level. Providers without sections ignore this field.
   var section: String?
+
+  /// The task to nest the new task under, or `nil` for a top-level task. Providers without
+  /// subtask support ignore this field.
+  var parentID: TaskRef?
 }

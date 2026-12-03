@@ -67,9 +67,12 @@ extension ObsidianProvider {
     guard let vaultURL else {
       throw ObsidianProviderError.vaultNotConfigured
     }
+    let parentIdentity = try draft.parentID.map(Self.parentIdentity(of:))
     let availableLists = try await lists()
     let relPath: String
-    if let explicitListID = draft.listID {
+    if let parentIdentity {
+      relPath = parentIdentity.fileRelativePath
+    } else if let explicitListID = draft.listID {
       guard availableLists.contains(where: { $0.id == explicitListID }) else {
         throw ObsidianProviderError.listNotFound(explicitListID)
       }
@@ -92,8 +95,14 @@ extension ObsidianProvider {
       return try self.withVaultAccess(vaultURL) { _ in
         try Self.retryingOnFileChange {
           let snapshot = try self.fileIO.read(fileURL)
-          let insertion = try ObsidianLineEditor.insert(
-            draft, into: snapshot.lines, list: relPath)
+          let insertion: ObsidianLineEditor.Insertion
+          if let parentIdentity, let parentID = draft.parentID {
+            insertion = try ObsidianLineEditor.insertChild(
+              draft, under: parentIdentity, ref: parentID.nativeID, into: snapshot.lines)
+          } else {
+            insertion = try ObsidianLineEditor.insert(
+              draft, into: snapshot.lines, list: relPath)
+          }
           try self.fileIO.write(insertion.lines, replacing: snapshot)
           return insertion
         }
@@ -105,7 +114,8 @@ extension ObsidianProvider {
     // ID can be computed directly instead of re-deriving it from the re-read task — this is the
     // same identity scheme ``ObsidianTaskParser`` uses when it re-parses the file.
     let expectedNativeID = ObsidianTaskIdentity.nativeID(
-      fileRelativePath: relPath, rawLine: insertion.taskLine, lineNumber: insertion.lineNumber
+      fileRelativePath: relPath, rawLine: insertion.taskLine, lineNumber: insertion.lineNumber,
+      contextFingerprint: insertion.parentFingerprint
     )
     guard
       let item = try await tasks(in: taskList).first(where: { $0.id.nativeID == expectedNativeID }
@@ -114,6 +124,16 @@ extension ObsidianProvider {
       throw ObsidianProviderError.taskNotFound(expectedNativeID)
     }
     return item
+  }
+
+  /// Parses `parentID`'s native ID, throwing when it is not an Obsidian reference.
+  private static func parentIdentity(
+    of parentID: TaskRef
+  ) throws -> ObsidianTaskIdentity.Components {
+    guard let identity = ObsidianTaskIdentity.parseNativeID(parentID.nativeID) else {
+      throw ObsidianProviderError.invalidNativeID(parentID.nativeID)
+    }
+    return identity
   }
 
   /// Applies `draft` to the task identified by `ref`.

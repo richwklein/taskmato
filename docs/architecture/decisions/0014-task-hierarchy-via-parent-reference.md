@@ -56,6 +56,12 @@ therefore changes when its parent is retitled. `ctx` is non-authoritative: `matc
 fingerprint-only, and selection among duplicates narrows by `ctx` before applying the line
 hint (exact on writes, nearest on reads).
 
+### Adding a child
+
+A new Obsidian child is inserted at the end of its parent's subtree, after the last descendant or
+note line. Its indent is the parent's indent plus one unit: the step to the shallowest list item
+already under the parent, else the parent's own step from its enclosing task, else a tab.
+
 ### Delete safety
 
 Deleting a task removes its whole nested block. The confirmation states the descendant count,

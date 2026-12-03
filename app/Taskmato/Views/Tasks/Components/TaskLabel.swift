@@ -88,6 +88,8 @@ enum AppLabels {
     static let add = AppLabel("New Task", systemImage: "plus")
     /// Opens the Edit Task sheet.
     static let edit = AppLabel("Edit Task…", systemImage: "pencil")
+    /// Opens the Add Subtask sheet for the task.
+    static let addSubtask = AppLabel("Add Subtask", systemImage: "arrow.turn.down.right")
     /// Marks the task as completed via its closable provider.
     static let complete = AppLabel("Mark as Completed", systemImage: "checkmark.circle.fill")
     /// Restores a completed task to the active list.

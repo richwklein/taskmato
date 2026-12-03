@@ -384,3 +384,92 @@ struct TaskDeleteSafetyTests {
     #expect(safety.canCut)
   }
 }
+
+// MARK: - Add subtask
+
+@Suite("Obsidian subtasks — add subtask")
+@MainActor
+struct AddSubtaskTests {
+
+  private struct Added {
+    let item: TaskItem
+    let parent: TaskItem
+    let text: String
+  }
+
+  private func addChild(
+    _ title: String, notes: String = "", toParent parentTitle: String, content: String
+  ) async throws -> Added {
+    let vault = try makeVault(files: ["tasks.md": content])
+    defer { try? FileManager.default.removeItem(at: vault) }
+    let provider = makeProvider(vaultURL: vault)
+    let parent = try #require(
+      try await provider.tasks(in: nil).first { $0.title == parentTitle })
+    var child = draft(title, notes: notes)
+    child.parentID = parent.id
+    let item = try await provider.addTask(child)
+    return Added(item: item, parent: parent, text: try read("tasks.md", in: vault))
+  }
+
+  @Test func parentWithoutChildrenGetsTabIndent() async throws {
+    let result = try await addChild("Kid", toParent: "P", content: "- [ ] P\n- [ ] Next")
+    #expect(result.text == "- [ ] P\n\t- [ ] Kid\n- [ ] Next")
+    #expect(result.item.parentID == result.parent.id)
+    #expect(result.item.parentTitle == "P")
+  }
+
+  @Test func landsAfterLastDescendantAndBeforeTrailingBlank() async throws {
+    let content = "- [ ] P\n  - [ ] A\n    - [ ] G\n        note\n\n- [ ] Next"
+    let result = try await addChild("Kid", toParent: "P", content: content)
+    #expect(
+      result.text == "- [ ] P\n  - [ ] A\n    - [ ] G\n        note\n  - [ ] Kid\n\n- [ ] Next")
+    #expect(result.item.parentID == result.parent.id)
+  }
+
+  @Test func childOfIndentedParentAddsOneUnit() async throws {
+    let result = try await addChild(
+      "Kid", toParent: "A", content: "- [ ] P\n  - [ ] A\n    - [ ] G")
+    #expect(result.text == "- [ ] P\n  - [ ] A\n    - [ ] G\n    - [ ] Kid")
+    let grand = try await addChild("Deep", toParent: "G", content: "- [ ] P\n  - [ ] A\n  - [ ] G")
+    #expect(grand.text == "- [ ] P\n  - [ ] A\n  - [ ] G\n    - [ ] Deep")
+    #expect(grand.item.parentTitle == "G")
+  }
+
+  @Test func childOfTopLevelParentWithoutChildrenUsesTab() async throws {
+    let result = try await addChild("Kid", toParent: "P", content: "- [ ] P\n- [ ] Q")
+    #expect(result.text == "- [ ] P\n\t- [ ] Kid\n- [ ] Q")
+  }
+
+  @Test func orderedChildrenContinueNumbering() async throws {
+    let result = try await addChild(
+      "Kid", toParent: "P", content: "- [ ] P\n\t1. [ ] A\n\t2. [ ] B")
+    #expect(result.text == "- [ ] P\n\t1. [ ] A\n\t2. [ ] B\n\t3. [ ] Kid")
+  }
+
+  @Test func crlfFileKeepsEveryLineEnding() async throws {
+    let result = try await addChild(
+      "Kid", notes: "n", toParent: "P", content: "- [ ] P\r\n- [ ] Next\r\n")
+    #expect(result.text == "- [ ] P\r\n\t- [ ] Kid\r\n\t    n\r\n- [ ] Next\r\n")
+    #expect(result.item.parentID == result.parent.id)
+  }
+
+  @Test func notesAreIndentedDeeperThanTheChild() async throws {
+    let result = try await addChild(
+      "Kid", notes: "a\nb", toParent: "P", content: "- [ ] P\n  - [ ] A")
+    #expect(result.text == "- [ ] P\n  - [ ] A\n  - [ ] Kid\n      a\n      b")
+    #expect(result.item.notes == "a\nb")
+  }
+
+  @Test func missingParentThrowsAndLeavesFileUntouched() async throws {
+    let content = "- [ ] P\n"
+    let vault = try makeVault(files: ["tasks.md": content])
+    defer { try? FileManager.default.removeItem(at: vault) }
+    let provider = makeProvider(vaultURL: vault)
+    let parent = try #require(try await provider.tasks(in: nil).first)
+    try overwrite("- [ ] Other\n", "tasks.md", in: vault)
+    var child = draft("Kid")
+    child.parentID = parent.id
+    await #expect(throws: (any Error).self) { try await provider.addTask(child) }
+    #expect(try read("tasks.md", in: vault) == "- [ ] Other\n")
+  }
+}

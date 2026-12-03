@@ -428,6 +428,48 @@ nonisolated struct ObsidianGeneratedVaultTests {
     #expect(
       parseOpen(insertion.lines).count == vault.tasks.filter(\.isOpen).count + 1, "\(context)")
   }
+
+  @Test(arguments: 0..<500)
+  func addChildInsertsOnlyNewLinesAtTheModelSubtreeEnd(seed: Int) throws {
+    let vault = VaultGenerator.make(seed: UInt64(seed))
+    var child = TaskDraft()
+    child.title = "New child"
+    child.notes = "note"
+    let oldOpen = parseOpen(vault.lines).compactMap { item in
+      lineNumber(of: item).map { ($0, item.title) }
+    }
+    for task in vault.tasks {
+      let (item, identity) = try parsedItem(for: task, in: vault.lines)
+      let insertion = try ObsidianLineEditor.insertChild(
+        child, under: identity, ref: "ref", into: vault.lines)
+
+      let context = "\(vault.content.debugDescription) task \(task.taskIndex)"
+      let end = task.subtreeEnd
+      let output = insertion.lines
+      #expect(output.count == vault.lines.count + 2, "\(context)")
+      #expect(Array(output.prefix(end)) == Array(vault.lines.prefix(end)), "\(context)")
+      #expect(
+        Array(output.dropFirst(end + 2)) == Array(vault.lines.dropFirst(end)), "\(context)")
+      let childLine = output[end].replacingOccurrences(of: "\r", with: "")
+      let noteLine = output[end + 1].replacingOccurrences(of: "\r", with: "")
+      #expect(childLine.hasPrefix(task.indent), "\(context)")
+      #expect(childLine.dropFirst(task.indent.count).first?.isWhitespace == true, "\(context)")
+      #expect(noteLine.hasSuffix("    note"), "\(context)")
+      #expect(insertion.lineNumber == end + 1, "\(context)")
+
+      let reparsed = parseOpen(output)
+      let added = try #require(reparsed.first { $0.title == "New child" }, "\(context)")
+      #expect(added.parentID == item.id, "\(context)")
+      #expect(added.notes == "note", "\(context)")
+      #expect(added.id.nativeID.contains("#line=\(end + 1)#"), "\(context)")
+      let shifted = oldOpen.map { ($0.0 > end ? $0.0 + 2 : $0.0, $0.1) }
+      let others = reparsed.filter { $0.title != "New child" }.compactMap { item in
+        lineNumber(of: item).map { ($0, item.title) }
+      }
+      #expect(others.map(\.0) == shifted.map(\.0), "\(context)")
+      #expect(others.map(\.1) == shifted.map(\.1), "\(context)")
+    }
+  }
 }
 
 // MARK: - Through the provider

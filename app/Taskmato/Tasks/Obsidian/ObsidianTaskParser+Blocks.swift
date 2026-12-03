@@ -90,6 +90,19 @@ nonisolated extension ObsidianTaskParser {
     return blocks
   }
 
+  /// Returns the leading whitespace of the shallowest list item within `range` of `lines`, or
+  /// `nil` when none is a list item.
+  static func shallowestListIndent(in range: Range<Int>, of lines: [String]) -> String? {
+    var best: (width: Int, indent: String)?
+    for index in range {
+      let (indent, body) = splitIndent(lines[index])
+      guard listItemText(body) != nil else { continue }
+      let width = indentWidth(indent)
+      if width < best?.width ?? .max { best = (width, String(indent)) }
+    }
+    return best?.indent
+  }
+
   /// Extends over following non-task lines that are blank or indented deeper than the task,
   /// stopping at any task line, heading, or line at the task's indent or shallower.
   private static func ownBlockEnd(ofTaskAt taskIndex: Int, width: Int, in lines: [String]) -> Int {

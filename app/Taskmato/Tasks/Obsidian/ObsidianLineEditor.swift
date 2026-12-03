@@ -38,6 +38,8 @@ nonisolated enum ObsidianLineEditor {
     let taskLine: String
     /// The 1-based line number of `taskLine`.
     let lineNumber: Int
+    /// The content fingerprint of the parent task line a child was nested under, else `nil`.
+    var parentFingerprint: String?
   }
 
   /// How an update applies to the file the task currently lives in.
@@ -62,6 +64,44 @@ nonisolated enum ObsidianLineEditor {
       contentsOf: terminated([taskLine] + noteLines, with: dominantEnding(of: lines)), at: index)
     if wasEmptyFile { lines.removeLast() }
     return Insertion(lines: lines, taskLine: taskLine, lineNumber: index + 1)
+  }
+
+  /// Inserts `draft` as the last child of the task identified by `identity`, after that task's
+  /// last descendant or note line.
+  ///
+  /// The child is indented one unit deeper than its parent. The unit is the extra indent of the
+  /// shallowest list item already under the parent, else the parent's own step from its
+  /// enclosing task (or from column 0), else a tab. Ordered direct children continue their
+  /// numbering; otherwise the child is an unordered task.
+  static func insertChild(
+    _ draft: TaskDraft,
+    under identity: ObsidianTaskIdentity.Components,
+    ref nativeID: String,
+    into lines: [String]
+  ) throws -> Insertion {
+    var lines = lines
+    let parent = try lineRange(for: identity, in: lines, ref: nativeID)
+    let blocks = ObsidianTaskParser.blockLayout(lines)
+    let descendants = (parent.taskIndex + 1)..<parent.subtreeEnd
+    var enclosingIndent = ""
+    if let enclosing = blocks.first(where: { $0.taskIndex == parent.taskIndex })?.parentIndex {
+      enclosingIndent = String(ObsidianTaskParser.splitIndent(lines[enclosing]).indent)
+    }
+    let childIndent = ObsidianTaskParser.shallowestListIndent(in: descendants, of: lines)
+    let unit: String =
+      extraIndent(childIndent, beyond: parent.indent)
+      ?? extraIndent(parent.indent, beyond: enclosingIndent) ?? "\t"
+    let style =
+      blocks.last { $0.parentIndex == parent.taskIndex }
+      .map { style(forInsertedTaskLine: lines[$0.taskIndex]) } ?? .unordered
+    let (taskLine, noteLines) = formatLines(
+      for: draft, orderedNumber: style.orderedNumber, indent: parent.indent + unit)
+    lines.insert(
+      contentsOf: terminated([taskLine] + noteLines, with: dominantEnding(of: lines)),
+      at: parent.subtreeEnd)
+    return Insertion(
+      lines: lines, taskLine: taskLine, lineNumber: parent.subtreeEnd + 1,
+      parentFingerprint: ObsidianTaskIdentity.fingerprint(for: lines[parent.taskIndex]))
   }
 
   /// Inserts a task moved in from another file or section, followed by its rebased descendant
@@ -421,4 +461,11 @@ nonisolated enum ObsidianLineEditor {
     }
     return lastContentIndex + 1
   }
+}
+
+/// Returns the whitespace `indent` adds beyond `base`, or `nil` when it adds none or does not
+/// extend `base`.
+nonisolated private func extraIndent(_ indent: String?, beyond base: String) -> String? {
+  guard let indent, indent.hasPrefix(base), indent.count > base.count else { return nil }
+  return String(indent.dropFirst(base.count))
 }
