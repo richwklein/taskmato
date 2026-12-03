@@ -91,11 +91,12 @@ nonisolated enum ObsidianLineEditor {
     let unit: String =
       extraIndent(childIndent, beyond: parent.indent)
       ?? extraIndent(parent.indent, beyond: enclosingIndent) ?? "\t"
-    let style =
-      blocks.last { $0.parentIndex == parent.taskIndex }
-      .map { style(forInsertedTaskLine: lines[$0.taskIndex]) } ?? .unordered
+    var childStyle = TaskLineStyle.unordered
+    if let lastChild = blocks.last(where: { $0.parentIndex == parent.taskIndex }) {
+      childStyle = style(forInsertedTaskLine: lines[lastChild.taskIndex])
+    }
     let (taskLine, noteLines) = formatLines(
-      for: draft, orderedNumber: style.orderedNumber, indent: parent.indent + unit)
+      for: draft, orderedNumber: childStyle.orderedNumber, indent: parent.indent + unit)
     lines.insert(
       contentsOf: terminated([taskLine] + noteLines, with: dominantEnding(of: lines)),
       at: parent.subtreeEnd)
