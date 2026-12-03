@@ -19,6 +19,10 @@ struct TaskRowView: View {
   let task: TaskItem
   let kind: TaskItemKind
   var lineage: TaskLineage?
+  /// Nesting level; each level indents the row content by `.subtaskIndent`.
+  var depth: Int = 0
+  /// Whether to show the "↳ parent" line for a task that has a parent title.
+  var showsParentContext: Bool = true
   /// The clock the due-date label is computed against.
   var now: Date = .now
 
@@ -41,7 +45,7 @@ struct TaskRowView: View {
             TaskNoteView(notes: notes, format: task.format)
           }
           TaskMetadataLabel(presenter: presenter, now: now)
-          if let parentTitle = task.parentTitle {
+          if showsParentContext, let parentTitle = task.parentTitle {
             Text(AppLabels.Task.parentContext(parentTitle))
               .font(.taskLineage)
               .foregroundStyle(.tertiary)
@@ -57,6 +61,7 @@ struct TaskRowView: View {
     }
     .padding(.vertical, .contentGap)
     .padding(.horizontal, .contentGap)
+    .padding(.leading, CGFloat(depth) * .subtaskIndent)
     .contentShape(Rectangle())
     .onHover { rowHover = $0 }
     .confirmationDialog(

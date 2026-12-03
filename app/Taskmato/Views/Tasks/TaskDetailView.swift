@@ -323,22 +323,25 @@ struct TaskDetailView: View {
   // MARK: - List layout
 
   private var taskList: some View {
-    attachActiveDeleteConfirmation(
+    let layout = completedLayout
+    return attachActiveDeleteConfirmation(
       to:
         attachClipboardModifiers(
           to:
             attachTaskCommands(
               to:
                 List(selection: $selectedTaskID) {
-                  SwiftUI.ForEach(sections) { section in
+                  SwiftUI.ForEach(layout.sections) { section in
                     listSection(for: section)
                   }
 
-                  if showCompleted && !completedTasks.isEmpty {
+                  if !layout.remainder.isEmpty {
                     SwiftUI.Section {
-                      SwiftUI.ForEach(completedTasks) { task in completedRow(task) }
+                      SwiftUI.ForEach(buildOutline(open: layout.remainder)) { row in
+                        completedRow(row)
+                      }
                     } header: {
-                      completedSectionHeader
+                      completedSectionHeader(count: layout.remainder.count)
                     }
                   }
                 }
@@ -351,9 +354,9 @@ struct TaskDetailView: View {
   }
 
   @ViewBuilder
-  private var completedSectionHeader: some View {
+  private func completedSectionHeader(count: Int) -> some View {
     HStack {
-      Text("\(completedTasks.count) Completed")
+      Text("\(count) Completed")
         .font(.sectionHeader)
       Spacer()
       Button("Hide") { showCompleted = false }

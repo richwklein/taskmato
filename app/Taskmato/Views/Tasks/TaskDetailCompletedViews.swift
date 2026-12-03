@@ -16,14 +16,20 @@ extension TaskDetailView {
   @ViewBuilder
   func listSection(for section: TaskSection) -> some View {
     SwiftUI.Section {
-      SwiftUI.ForEach(section.tasks) { task in
-        TaskRowView(
-          task: task,
-          kind: activeKind(for: task),
-          lineage: lineage(for: task),
-          now: clock
-        )
-        .contextMenu { taskContextMenu(for: task).labelStyle(.titleAndIcon) }
+      SwiftUI.ForEach(section.rows) { row in
+        if row.isCompleted {
+          completedRow(row)
+        } else {
+          TaskRowView(
+            task: row.task,
+            kind: activeKind(for: row.task),
+            lineage: lineage(for: row.task),
+            depth: row.depth,
+            showsParentContext: row.showsParentContext,
+            now: clock
+          )
+          .contextMenu { taskContextMenu(for: row.task).labelStyle(.titleAndIcon) }
+        }
       }
     } header: {
       if shouldShowHeader(section) {
@@ -33,13 +39,22 @@ extension TaskDetailView {
   }
 
   /// A ``TaskRowView`` wired to this view's restore and delete handlers.
-  func completedRow(_ task: TaskItem) -> some View {
+  func completedRow(_ row: TaskOutlineRow) -> some View {
     TaskRowView(
-      task: task,
-      kind: completedKind(for: task),
-      lineage: lineage(for: task),
+      task: row.task,
+      kind: completedKind(for: row.task),
+      lineage: lineage(for: row.task),
+      depth: row.depth,
+      showsParentContext: row.showsParentContext,
       now: clock
     )
-    .contextMenu { completedTaskContextMenu(for: task).labelStyle(.titleAndIcon) }
+    .contextMenu { completedTaskContextMenu(for: row.task).labelStyle(.titleAndIcon) }
+  }
+
+  /// The sections with inline completed subtasks nested in, and the completed tasks left for
+  /// the Completed section. Completed tasks are left out entirely while Show Completed is off.
+  var completedLayout: (sections: [TaskSection], remainder: [TaskItem]) {
+    guard showCompleted else { return (sections, []) }
+    return nestCompleted(in: sections, completed: completedTasks)
   }
 }

@@ -38,6 +38,8 @@ struct AddTaskView: View {
   @FocusState private var isTitleFocused: Bool
 
   private var isEditing: Bool { taskToEdit != nil }
+  /// Subtasks inherit their parent's list and section, so those pickers are hidden.
+  private var isSubtaskEdit: Bool { taskToEdit?.parentID != nil }
   private var sheetTitle: String { isEditing ? "Edit Task" : "New Task" }
   private var submitLabel: String { isEditing ? "Save" : "Add Task" }
 
@@ -74,31 +76,33 @@ struct AddTaskView: View {
       }
 
       Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
-        GridRow {
-          Text("List")
-            .foregroundStyle(.secondary)
-          Picker("List", selection: $selectedListID) {
-            ForEach(taskLists) { list in
-              Label(list.name, systemImage: "list.bullet").tag(list.id)
-            }
-          }
-          .labelsHidden()
-          .accessibilityLabel("List")
-          .frame(maxWidth: .infinity, alignment: .leading)
-        }
-
-        if !sections.isEmpty {
+        if !isSubtaskEdit {
           GridRow {
-            Text("Section")
+            Text("List")
               .foregroundStyle(.secondary)
-            Picker("Section", selection: $selectedSection) {
-              ForEach(sections, id: \.self) { section in
-                Text(section).tag(String?.some(section))
+            Picker("List", selection: $selectedListID) {
+              ForEach(taskLists) { list in
+                Label(list.name, systemImage: "list.bullet").tag(list.id)
               }
             }
             .labelsHidden()
-            .accessibilityLabel("Section")
+            .accessibilityLabel("List")
             .frame(maxWidth: .infinity, alignment: .leading)
+          }
+
+          if !sections.isEmpty {
+            GridRow {
+              Text("Section")
+                .foregroundStyle(.secondary)
+              Picker("Section", selection: $selectedSection) {
+                ForEach(sections, id: \.self) { section in
+                  Text(section).tag(String?.some(section))
+                }
+              }
+              .labelsHidden()
+              .accessibilityLabel("Section")
+              .frame(maxWidth: .infinity, alignment: .leading)
+            }
           }
         }
 
@@ -198,7 +202,9 @@ struct AddTaskView: View {
       // it reads back as belonging to that heading anyway (Obsidian has no way to mark a task as
       // deliberately section-less past that point), so the picker only offers real targets.
       let editingSection = (taskToEdit?.list?.id == selectedListID ? taskToEdit?.section : nil)
-      if let editingSection, sections.contains(editingSection) {
+      if isSubtaskEdit {
+        selectedSection = taskToEdit?.section
+      } else if let editingSection, sections.contains(editingSection) {
         selectedSection = editingSection
       } else {
         selectedSection = sections.first
