@@ -13,6 +13,9 @@ extension CGFloat {
   /// Vertical padding around a task row in a list.
   static let rowVertical: CGFloat = 4
 
+  /// Leading indent per nesting level of a subtask row.
+  static let subtaskIndent: CGFloat = 20
+
   /// Gap between an icon and its adjacent label.
   static let iconLabel: CGFloat = 6
 

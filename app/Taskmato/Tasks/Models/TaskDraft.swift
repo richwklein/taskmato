@@ -10,7 +10,7 @@ import Foundation
 /// Passed to ``LocalProvider/addTask(_:)`` and ``LocalProvider/updateTask(_:draft:)``
 /// to apply user input to the task store without exposing the full ``LocalTask`` model
 /// to the view layer.
-struct TaskDraft {
+nonisolated struct TaskDraft {
 
   /// The task title. Must be non-empty before submission.
   var title: String = ""
@@ -37,4 +37,8 @@ struct TaskDraft {
   /// An optional sub-grouping within the target list (e.g. a markdown heading in Obsidian).
   /// `nil` targets the list's top level. Providers without sections ignore this field.
   var section: String?
+
+  /// The task to nest the new task under, or `nil` for a top-level task. Providers without
+  /// subtask support ignore this field.
+  var parentID: TaskRef?
 }

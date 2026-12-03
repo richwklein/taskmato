@@ -50,6 +50,10 @@ enum ObsidianProviderError: LocalizedError {
   case noListAvailable
   /// No heading matching the given section text was found in the target file.
   case sectionNotFound(list: String, section: String)
+  /// The file kept changing between being read and being written, so the write was abandoned.
+  case fileChanged(String)
+  /// A moved task was written to its destination but could not be removed from its source file.
+  case moveIncomplete(source: String)
 
   var errorDescription: String? {
     switch self {
@@ -68,6 +72,10 @@ enum ObsidianProviderError: LocalizedError {
         "No matching Obsidian files are available. Configure a file pattern before adding a task."
     case .sectionNotFound(let list, let section):
       return "Could not locate section \"\(section)\" in \"\(list)\"."
+    case .fileChanged(let file):
+      return "\"\(file)\" changed while Taskmato was saving. Nothing was written; try again."
+    case .moveIncomplete(let source):
+      return "The task was copied but could not be removed from \"\(source)\"."
     }
   }
 }

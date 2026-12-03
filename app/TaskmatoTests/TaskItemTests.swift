@@ -27,6 +27,21 @@ struct TaskItemTests {
     #expect(Set([remindersRef, obsidianRef]).count == 2)
   }
 
+  @Test func taskItemWithoutHierarchyKeysStillDecodes() throws {
+    let item = TaskItem(
+      id: TaskRef(providerID: "obsidian", nativeID: "a"), title: "T", notes: nil,
+      format: .markdown, priority: .none, dueDate: nil, scheduledDate: nil, startDate: nil,
+      list: nil, section: nil, sourceURL: nil, createdAt: nil)
+    var json = try #require(
+      JSONSerialization.jsonObject(with: JSONEncoder().encode(item)) as? [String: Any])
+    for key in ["parentID", "parentTitle", "descendantCount"] { json.removeValue(forKey: key) }
+    let decoded = try JSONDecoder().decode(
+      TaskItem.self, from: JSONSerialization.data(withJSONObject: json))
+    #expect(decoded == item)
+    #expect(decoded.parentID == nil)
+    #expect(decoded.descendantCount == nil)
+  }
+
   // MARK: - TaskPriority
 
   @Test func taskPriorityOrdering() {

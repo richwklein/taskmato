@@ -23,6 +23,8 @@ struct TaskSection: Identifiable {
   let header: String
   /// The tasks to display in this section.
   let tasks: [TaskItem]
+  /// The tasks as nested rows, in display order.
+  var rows: [TaskOutlineRow] = []
   /// Controls header visibility and lineage display in task rows.
   var displayStyle: TaskDisplayStyle = .sectioned
 }
@@ -54,7 +56,8 @@ func buildDisplaySections(from tasks: [TaskItem], query: TaskQuery) -> [TaskSect
     guard !tasks.isEmpty else { return [] }
     return [
       TaskSection(
-        id: "_flat_", listID: "_flat_", header: "", tasks: tasks, displayStyle: .flat)
+        id: "_flat_", listID: "_flat_", header: "", tasks: tasks,
+        rows: buildOutline(open: tasks), displayStyle: .flat)
     ]
   }
   var listOrder: [String] = []
@@ -82,7 +85,8 @@ func buildDisplaySections(from tasks: [TaskItem], query: TaskQuery) -> [TaskSect
         listID: listID,
         header: sectionHeader(
           listName: listName, sectionName: secKey, isMultiList: isMultiList),
-        tasks: bySec[secKey] ?? []
+        tasks: bySec[secKey] ?? [],
+        rows: buildOutline(open: bySec[secKey] ?? [])
       )
     }
   }

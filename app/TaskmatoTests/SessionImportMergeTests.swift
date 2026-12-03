@@ -126,7 +126,8 @@ struct SessionImportMergeTests {
 private enum SaveFailure: Error { case injected }
 
 /// A repository whose append deliberately yields to prove the durable-store barrier waits for it.
-private actor DelayedRepository: SessionRepository {
+@MainActor
+private final class DelayedRepository: SessionRepository {
 
   private var stored: [Session] = []
 
@@ -154,7 +155,8 @@ private actor DelayedRepository: SessionRepository {
 }
 
 /// A repository that fails append without mutating its stored history.
-private actor FailingRepository: SessionRepository {
+@MainActor
+private final class FailingRepository: SessionRepository {
 
   private enum Failure: Error { case write }
 

@@ -26,6 +26,7 @@ nonisolated struct ObsidianTaskLineFormatter: Sendable {
   ///   - startDate: Appended as `🛫 yyyy-MM-dd`, when present.
   ///   - scheduledDate: Appended as `⏰ yyyy-MM-dd`, when present.
   ///   - dueDate: Appended as `📅 yyyy-MM-dd`, when present.
+  ///   - indent: Leading whitespace written before the list marker.
   /// - Returns: The formatted task line, with no trailing newline.
   func formatLine(
     title: String,
@@ -34,10 +35,11 @@ nonisolated struct ObsidianTaskLineFormatter: Sendable {
     priority: TaskPriority = .none,
     startDate: Date? = nil,
     scheduledDate: Date? = nil,
-    dueDate: Date? = nil
+    dueDate: Date? = nil,
+    indent: String = ""
   ) -> String {
     let prefix = orderedNumber.map { "\($0)." } ?? "-"
-    var line = "\(prefix) [\(checkbox)] \(title.trimmingCharacters(in: .whitespaces))"
+    var line = "\(indent)\(prefix) [\(checkbox)] \(title.trimmingCharacters(in: .whitespaces))"
 
     if let emoji = Self.priorityEmoji(for: priority) {
       line += " \(emoji)"
@@ -57,11 +59,14 @@ nonisolated struct ObsidianTaskLineFormatter: Sendable {
   /// Formats `notes` as 4-space-indented continuation lines following a task line, matching how
   /// ``ObsidianTaskParser`` reads indented lines back as a task's `notes`.
   ///
-  /// Returns an empty array when `notes` is blank.
-  func formatNoteLines(_ notes: String) -> [String] {
+  /// Blank lines inside the notes stay empty rather than indented, so they read back unchanged.
+  /// Returns an empty array when `notes` is blank; `indent` prefixes every non-blank line.
+  func formatNoteLines(_ notes: String, indent: String = "") -> [String] {
     let trimmed = notes.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return [] }
-    return trimmed.components(separatedBy: "\n").map { "    " + $0 }
+    return trimmed.components(separatedBy: "\n").map {
+      ObsidianTaskParser.isBlank($0) ? "" : indent + "    " + $0
+    }
   }
 
   /// Returns the priority emoji for `priority`, or `nil` for `.none`.

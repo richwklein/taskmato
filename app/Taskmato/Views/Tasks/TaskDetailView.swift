@@ -47,6 +47,9 @@ struct TaskDetailView: View {
   @State var isEditingTask = false
   /// Not `private`: `TaskDetailContextMenu.swift`'s "Edit…" item sets this.
   @State var taskToEdit: TaskItem?
+  /// The task a new subtask is being added under. Not `private`: `TaskDetailContextMenu.swift`'s
+  /// "Add Subtask" item sets this.
+  @State var subtaskParent: TaskItem?
   /// Whether the completed-task section is visible. Not `private`: grid selection navigation in
   /// `TaskDetailSelection.swift` includes completed tasks when this is true.
   @State var showCompleted = false
@@ -125,6 +128,16 @@ struct TaskDetailView: View {
           AddTaskView(
             provider: provider, destinationResolver: destinationResolver,
             isPresented: $isEditingTask, errorPresenter: errorPresenter, taskToEdit: task)
+        }
+      }
+      .sheet(item: $subtaskParent) { parent in
+        if let provider = registry.writableProvider(for: parent.id) {
+          AddTaskView(
+            provider: provider, destinationResolver: destinationResolver,
+            isPresented: Binding(
+              get: { subtaskParent != nil },
+              set: { if !$0 { subtaskParent = nil } }),
+            errorPresenter: errorPresenter, parent: parent)
         }
       }
       .toolbar {
@@ -238,6 +251,9 @@ struct TaskDetailView: View {
       .onChange(of: isEditingTask) { _, editing in
         if !editing { Task { await refresh() } }
       }
+      .onChange(of: subtaskParent) { _, parent in
+        if parent == nil { Task { await refresh() } }
+      }
       .onChange(of: registry.enabledIDs) { _, _ in Task { await refresh() } }
       .onChange(of: sidebarSelection.selection) { _, _ in
         query = ""
@@ -323,22 +339,25 @@ struct TaskDetailView: View {
   // MARK: - List layout
 
   private var taskList: some View {
-    attachActiveDeleteConfirmation(
+    let layout = completedLayout
+    return attachActiveDeleteConfirmation(
       to:
         attachClipboardModifiers(
           to:
             attachTaskCommands(
               to:
                 List(selection: $selectedTaskID) {
-                  SwiftUI.ForEach(sections) { section in
+                  SwiftUI.ForEach(layout.sections) { section in
                     listSection(for: section)
                   }
 
-                  if showCompleted && !completedTasks.isEmpty {
+                  if !layout.remainder.isEmpty {
                     SwiftUI.Section {
-                      SwiftUI.ForEach(completedTasks) { task in completedRow(task) }
+                      SwiftUI.ForEach(buildOutline(open: layout.remainder)) { row in
+                        completedRow(row)
+                      }
                     } header: {
-                      completedSectionHeader
+                      completedSectionHeader(count: layout.remainder.count)
                     }
                   }
                 }
@@ -351,9 +370,9 @@ struct TaskDetailView: View {
   }
 
   @ViewBuilder
-  private var completedSectionHeader: some View {
+  private func completedSectionHeader(count: Int) -> some View {
     HStack {
-      Text("\(completedTasks.count) Completed")
+      Text("\(count) Completed")
         .font(.sectionHeader)
       Spacer()
       Button("Hide") { showCompleted = false }
@@ -440,7 +459,8 @@ extension TaskDetailView {
     let canDelete = registry.provider(for: task.id) is (any WritableTaskProvider)
     return .completed(
       onRestore: { handleRestore(task) },
-      onDelete: canDelete ? { handleDelete(task) } : nil
+      onDelete: canDelete ? { handleDelete(task) } : nil,
+      deleteMessage: deleteSafety(for: task).deleteMessage
     )
   }
 
@@ -452,7 +472,8 @@ extension TaskDetailView {
     let canDelete = registry.writableProvider(for: task.id) != nil
     return .active(
       onComplete: onCompleteHandler(for: task),
-      onDelete: canDelete ? { handleDelete(task) } : nil
+      onDelete: canDelete ? { handleDelete(task) } : nil,
+      deleteMessage: deleteSafety(for: task).deleteMessage
     )
   }
 

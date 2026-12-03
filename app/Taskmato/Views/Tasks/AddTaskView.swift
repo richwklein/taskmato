@@ -22,6 +22,8 @@ struct AddTaskView: View {
   var taskToEdit: TaskItem?
   /// List to pre-select in add mode. Ignored when `taskToEdit` is non-nil.
   var initialListID: String?
+  /// The task a new subtask nests under. Ignored when `taskToEdit` is non-nil.
+  var parent: TaskItem?
 
   @State private var title = ""
   @State private var notes = ""
@@ -38,7 +40,12 @@ struct AddTaskView: View {
   @FocusState private var isTitleFocused: Bool
 
   private var isEditing: Bool { taskToEdit != nil }
-  private var sheetTitle: String { isEditing ? "Edit Task" : "New Task" }
+  /// Subtasks inherit their parent's list and section, so those pickers are hidden.
+  private var isSubtaskEdit: Bool { taskToEdit?.parentID != nil || (!isEditing && parent != nil) }
+  private var sheetTitle: String {
+    if isEditing { return "Edit Task" }
+    return parent == nil ? "New Task" : "New Subtask"
+  }
   private var submitLabel: String { isEditing ? "Save" : "Add Task" }
 
   private var canSubmit: Bool {
@@ -56,7 +63,12 @@ struct AddTaskView: View {
       Text(sheetTitle)
         .font(.sheetTitle)
 
-      if !isEditing {
+      if !isEditing, let parent {
+        Text("Under \(parent.title)")
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+      } else if !isEditing {
         Text("Adding to \(provider.displayName)")
           .font(.callout)
           .foregroundStyle(.secondary)
@@ -74,31 +86,33 @@ struct AddTaskView: View {
       }
 
       Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
-        GridRow {
-          Text("List")
-            .foregroundStyle(.secondary)
-          Picker("List", selection: $selectedListID) {
-            ForEach(taskLists) { list in
-              Label(list.name, systemImage: "list.bullet").tag(list.id)
-            }
-          }
-          .labelsHidden()
-          .accessibilityLabel("List")
-          .frame(maxWidth: .infinity, alignment: .leading)
-        }
-
-        if !sections.isEmpty {
+        if !isSubtaskEdit {
           GridRow {
-            Text("Section")
+            Text("List")
               .foregroundStyle(.secondary)
-            Picker("Section", selection: $selectedSection) {
-              ForEach(sections, id: \.self) { section in
-                Text(section).tag(String?.some(section))
+            Picker("List", selection: $selectedListID) {
+              ForEach(taskLists) { list in
+                Label(list.name, systemImage: "list.bullet").tag(list.id)
               }
             }
             .labelsHidden()
-            .accessibilityLabel("Section")
+            .accessibilityLabel("List")
             .frame(maxWidth: .infinity, alignment: .leading)
+          }
+
+          if !sections.isEmpty {
+            GridRow {
+              Text("Section")
+                .foregroundStyle(.secondary)
+              Picker("Section", selection: $selectedSection) {
+                ForEach(sections, id: \.self) { section in
+                  Text(section).tag(String?.some(section))
+                }
+              }
+              .labelsHidden()
+              .accessibilityLabel("Section")
+              .frame(maxWidth: .infinity, alignment: .leading)
+            }
           }
         }
 
@@ -198,7 +212,9 @@ struct AddTaskView: View {
       // it reads back as belonging to that heading anyway (Obsidian has no way to mark a task as
       // deliberately section-less past that point), so the picker only offers real targets.
       let editingSection = (taskToEdit?.list?.id == selectedListID ? taskToEdit?.section : nil)
-      if let editingSection, sections.contains(editingSection) {
+      if isSubtaskEdit {
+        selectedSection = taskToEdit?.section
+      } else if let editingSection, sections.contains(editingSection) {
         selectedSection = editingSection
       } else {
         selectedSection = sections.first
@@ -309,6 +325,11 @@ struct AddTaskView: View {
     }
     draft.listID = selectedListID.isEmpty ? nil : selectedListID
     draft.section = selectedSection
+    if !isEditing, let parent {
+      draft.parentID = parent.id
+      draft.listID = parent.list?.id
+      draft.section = parent.section
+    }
     draft.format = provider.contentFormat
     // Dismiss only after the write completes — dismissing first (as this used to) races the
     // sheet's `isAddingTask`-driven refresh against the provider write: for an in-process
