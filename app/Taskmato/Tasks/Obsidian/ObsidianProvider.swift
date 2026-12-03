@@ -72,7 +72,7 @@ final class ObsidianProvider: WritableTaskProvider {
   private let parser = ObsidianTaskParser()
   /// File access for write operations; not `private` because `ObsidianProvider+Writable.swift`
   /// writes through it.
-  let fileIO: any ObsidianFileIO = ObsidianPlainFileIO()
+  let fileIO: any ObsidianFileIO
   private let updates = MulticastAsyncStream<[TaskItem]>()
   private var fsEventStream: FSEventStreamRef?
   private let debouncer = Debouncer()
@@ -81,6 +81,7 @@ final class ObsidianProvider: WritableTaskProvider {
 
   init(store: SettingsStore = SettingsStore()) {
     self.store = store
+    self.fileIO = ObsidianCoordinatedFileIO()
     self.filePatterns = store[SettingsStore.Keys.obsidianFilePatterns]
     self.defaultListOverride = store[SettingsStore.Keys.obsidianDefaultListID]
     restoreVaultBookmark()
@@ -92,9 +93,11 @@ final class ObsidianProvider: WritableTaskProvider {
     store: SettingsStore,
     vaultURL: URL?,
     filePatterns: [String] = ObsidianProvider.defaultPatterns,
-    defaultListID: String? = nil
+    defaultListID: String? = nil,
+    fileIO: any ObsidianFileIO = ObsidianCoordinatedFileIO()
   ) {
     self.store = store
+    self.fileIO = fileIO
     self.filePatterns = filePatterns
     self.vaultURL = vaultURL
     self.defaultListOverride = defaultListID
@@ -208,7 +211,7 @@ final class ObsidianProvider: WritableTaskProvider {
       return candidates[position]
     case .missingHint:
       return candidates.first
-    case .none, .tie:
+    case .none, .ambiguous:
       return nil
     }
   }
@@ -402,17 +405,30 @@ final class ObsidianProvider: WritableTaskProvider {
     try await Task.detached(priority: .userInitiated) { [weak self] in
       guard let self else { return }
       try self.withVaultAccess(vaultURL) { _ in
-        let lines = try ObsidianLineEditor.rewriteCheckbox(
-          in: try self.fileIO.readLines(at: fileURL),
-          identity: identity,
-          from: fromCheckbox,
-          to: toCheckbox,
-          fallbackFrom: fallbackFrom,
-          ref: ref.nativeID
-        )
-        try self.fileIO.write(lines, to: fileURL)
+        try Self.retryingOnFileChange {
+          let snapshot = try self.fileIO.read(fileURL)
+          let lines = try ObsidianLineEditor.rewriteCheckbox(
+            in: snapshot.lines,
+            identity: identity,
+            from: fromCheckbox,
+            to: toCheckbox,
+            fallbackFrom: fallbackFrom,
+            ref: ref.nativeID
+          )
+          try self.fileIO.write(lines, replacing: snapshot)
+        }
       }
     }.value
+  }
+
+  /// Runs a read-edit-write `operation`, rerunning it once from a fresh read if a file changed
+  /// before anything was written.
+  nonisolated static func retryingOnFileChange<T>(_ operation: () throws -> T) throws -> T {
+    do {
+      return try operation()
+    } catch ObsidianProviderError.fileChanged {
+      return try operation()
+    }
   }
 }
 

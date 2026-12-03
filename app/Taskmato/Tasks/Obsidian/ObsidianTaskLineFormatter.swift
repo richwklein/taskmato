@@ -57,11 +57,14 @@ nonisolated struct ObsidianTaskLineFormatter: Sendable {
   /// Formats `notes` as 4-space-indented continuation lines following a task line, matching how
   /// ``ObsidianTaskParser`` reads indented lines back as a task's `notes`.
   ///
+  /// Blank lines inside the notes stay empty rather than indented, so they read back unchanged.
   /// Returns an empty array when `notes` is blank.
   func formatNoteLines(_ notes: String) -> [String] {
     let trimmed = notes.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return [] }
-    return trimmed.components(separatedBy: "\n").map { "    " + $0 }
+    return trimmed.components(separatedBy: "\n").map {
+      ObsidianTaskParser.isBlank($0) ? "" : "    " + $0
+    }
   }
 
   /// Returns the priority emoji for `priority`, or `nil` for `.none`.

@@ -56,11 +56,7 @@ nonisolated struct ObsidianTaskParser: Sendable {
       vaultName: vaultName,
       list: list
     )
-    let (raw, listName) = collectEntries(
-      from: content,
-      isTarget: Self.isIncompleteTask,
-      shouldSkip: Self.isCompletedTask
-    )
+    let (raw, listName) = collectEntries(from: content, isTarget: Self.isIncompleteTask)
     let items = raw.map { entry in
       buildTaskItem(
         rawLine: entry.rawLine, section: entry.section, notes: entry.notes, context: context,
@@ -87,11 +83,7 @@ nonisolated struct ObsidianTaskParser: Sendable {
       vaultName: vaultName,
       list: list
     )
-    let (raw, listName) = collectEntries(
-      from: content,
-      isTarget: Self.isCompletedTask,
-      shouldSkip: Self.isIncompleteTask
-    )
+    let (raw, listName) = collectEntries(from: content, isTarget: Self.isCompletedTask)
     let entries = raw.map { entry in
       buildCompletedEntry(
         rawLine: entry.rawLine, section: entry.section, notes: entry.notes, context: context,
@@ -111,64 +103,89 @@ nonisolated struct ObsidianTaskParser: Sendable {
     let notes: String?
   }
 
-  /// Walks `content` line by line and collects task lines that pass `isTarget`, skipping those
-  /// that match `shouldSkip`. H1 headings, subheadings, and indented continuation lines are
-  /// handled identically regardless of which task type is being collected.
+  /// Walks `content` line by line and collects task lines that pass `isTarget`, with each task's
+  /// notes taken from its ``TaskBlock`` so reads and writes agree on where a task ends.
   private func collectEntries(
     from content: String,
-    isTarget: (String) -> Bool,
-    shouldSkip: (String) -> Bool
+    isTarget: (String) -> Bool
   ) -> (entries: [RawEntry], listName: String?) {
-    let lines = content.components(separatedBy: "\n")
+    let lines = content.components(separatedBy: "\n").map(Self.droppingCarriageReturn)
+    let blockEnds = Dictionary(
+      uniqueKeysWithValues: Self.blockLayout(lines).map { ($0.taskIndex, $0.ownBlockEnd) })
     var collected: [RawEntry] = []
     var listName: String?
     var currentSection: String?
-    var pendingRaw: String?
-    var pendingLineNumber: Int?
-    var pendingSection: String?
-    var notesBuffer: [String] = []
-
-    func finalize() {
-      guard let raw = pendingRaw else { return }
-      let notes = notesBuffer.joined(separator: "\n")
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-      collected.append(
-        RawEntry(
-          rawLine: raw,
-          lineNumber: pendingLineNumber ?? 0,
-          section: pendingSection,
-          notes: notes.isEmpty ? nil : notes
-        )
-      )
-      pendingRaw = nil
-      pendingLineNumber = nil
-      pendingSection = nil
-      notesBuffer = []
-    }
 
     for (offset, line) in lines.enumerated() {
       if let heading = Self.h1(line) {
-        finalize()
         if listName == nil { listName = heading }
       } else if let heading = Self.subheading(line) {
-        finalize()
         currentSection = heading
-      } else if isTarget(line) {
-        finalize()
-        pendingRaw = line
-        pendingLineNumber = offset + 1
-        pendingSection = currentSection
-      } else if shouldSkip(line) {
-        finalize()
-      } else if pendingRaw != nil, Self.isIndented(line) {
-        notesBuffer.append(stripIndent(line))
-      } else if !line.trimmingCharacters(in: .whitespaces).isEmpty {
-        finalize()
+      } else if isTarget(line), let blockEnd = blockEnds[offset] {
+        let notes = lines[(offset + 1)..<blockEnd]
+          .map { Self.isBlank($0) ? "" : stripIndent($0) }
+          .joined(separator: "\n")
+          .trimmingCharacters(in: .whitespacesAndNewlines)
+        collected.append(
+          RawEntry(
+            rawLine: line,
+            lineNumber: offset + 1,
+            section: currentSection,
+            notes: notes.isEmpty ? nil : notes
+          )
+        )
       }
     }
-    finalize()
 
     return (collected, listName)
+  }
+
+  // MARK: - Task blocks
+
+  /// The lines a single task owns: its task line plus its indented note lines.
+  nonisolated struct TaskBlock: Equatable {
+    /// Index of the task line.
+    let taskIndex: Int
+    /// Index just past the task's last note line, so trailing blank lines are excluded.
+    let ownBlockEnd: Int
+  }
+
+  /// Returns the block of every task line in `lines`, the single range rule both the parser and
+  /// ``ObsidianLineEditor`` use for a task's extent.
+  static func blockLayout(_ lines: [String]) -> [TaskBlock] {
+    lines.indices.compactMap { index in
+      guard isIncompleteTask(lines[index]) || isCompletedTask(lines[index]) else { return nil }
+      return TaskBlock(taskIndex: index, ownBlockEnd: blockEnd(afterTaskAt: index, in: lines))
+    }
+  }
+
+  /// Returns the index just past the last indented line following the task at `taskIndex`.
+  ///
+  /// Blank lines are spanned only when an indented line follows them; any other line ends the
+  /// block.
+  static func blockEnd(afterTaskAt taskIndex: Int, in lines: [String]) -> Int {
+    var end = taskIndex + 1
+    var cursor = taskIndex + 1
+    while cursor < lines.count {
+      if isBlank(lines[cursor]) {
+        cursor += 1
+        continue
+      }
+      guard isIndented(lines[cursor]) else { break }
+      cursor += 1
+      end = cursor
+    }
+    return end
+  }
+
+  /// Returns `true` if `line` holds only whitespace, including a CRLF file's trailing `"\r"`.
+  static func isBlank(_ line: String) -> Bool {
+    line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
+  /// Returns `line` without the trailing `"\r"` a CRLF file leaves after splitting on `"\n"`.
+  static func droppingCarriageReturn(_ line: String) -> String {
+    line.hasSuffix("\r") ? String(line.dropLast()) : line
   }
 
   // MARK: - Line classification
@@ -178,7 +195,7 @@ nonisolated struct ObsidianTaskParser: Sendable {
   /// Shared with ``ObsidianProvider``'s write-side section-block boundary detection.
   static func h1(_ line: String) -> String? {
     guard line.hasPrefix("# ") else { return nil }
-    return String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces)
+    return String(line.dropFirst(2)).trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   /// Returns the heading text of `line` if it is a `##`–`######` markdown subheading, or `nil`.
@@ -191,7 +208,8 @@ nonisolated struct ObsidianTaskParser: Sendable {
         || line.hasPrefix("##### ") || line.hasPrefix("###### ")
     else { return nil }
     if let spaceIdx = line.firstIndex(of: " ") {
-      return String(line[line.index(after: spaceIdx)...]).trimmingCharacters(in: .whitespaces)
+      return String(line[line.index(after: spaceIdx)...]).trimmingCharacters(
+        in: .whitespacesAndNewlines)
     }
     return nil
   }
@@ -465,19 +483,31 @@ nonisolated enum ObsidianTaskIdentity {
     case chosen(Int)
     /// Several candidates matched and the reference carried no line hint.
     case missingHint
-    /// Several candidates sat equally close to the line hint.
-    case tie
+    /// No single candidate could be chosen from the line hint.
+    case ambiguous
   }
 
-  /// Chooses the candidate whose line is nearest `lineHint`, the shared rule for every read and
-  /// write that resolves a native ID; a candidate with no known line ranks last.
-  static func selectCandidate(lineNumbers: [Int?], lineHint: Int?) -> CandidateSelection {
+  /// Chooses among candidates sharing a fingerprint, the shared rule for every read and write that
+  /// resolves a native ID.
+  ///
+  /// Reads take the candidate nearest `lineHint`, ranking one with no known line last. Writes pass
+  /// `requireExactHint` and accept only the candidate sitting exactly on the hint, so a shifted
+  /// file fails as ambiguous rather than editing a guessed line.
+  static func selectCandidate(
+    lineNumbers: [Int?],
+    lineHint: Int?,
+    requireExactHint: Bool = false
+  ) -> CandidateSelection {
     guard lineNumbers.count > 1 else { return lineNumbers.isEmpty ? .none : .chosen(0) }
     guard let lineHint else { return .missingHint }
+    if requireExactHint {
+      let exact = lineNumbers.indices.filter { lineNumbers[$0] == lineHint }
+      return exact.count == 1 ? .chosen(exact[0]) : .ambiguous
+    }
     let distances = lineNumbers.map { $0.map { abs($0 - lineHint) } ?? Int.max }
     guard let best = distances.min(), distances.filter({ $0 == best }).count == 1,
       let position = distances.firstIndex(of: best)
-    else { return .tie }
+    else { return .ambiguous }
     return .chosen(position)
   }
 

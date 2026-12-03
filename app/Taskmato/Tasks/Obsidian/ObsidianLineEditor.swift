@@ -57,7 +57,8 @@ nonisolated enum ObsidianLineEditor {
     let index = try insertionIndex(forSection: draft.section, in: lines, list: list)
     let style = style(forInsertionAt: index, in: lines, section: draft.section)
     let (taskLine, noteLines) = formatLines(for: draft, orderedNumber: style.orderedNumber)
-    lines.insert(contentsOf: [taskLine] + noteLines, at: index)
+    lines.insert(
+      contentsOf: terminated([taskLine] + noteLines, with: dominantEnding(of: lines)), at: index)
     if wasEmptyFile { lines.removeLast() }
     return Insertion(lines: lines, taskLine: taskLine, lineNumber: index + 1)
   }
@@ -73,7 +74,8 @@ nonisolated enum ObsidianLineEditor {
     let index = try insertionIndex(forSection: draft.section, in: lines, list: list)
     let style = style(forInsertionAt: index, in: lines, section: draft.section)
     let (taskLine, noteLines) = formatLines(for: draft, orderedNumber: style.orderedNumber)
-    lines.insert(contentsOf: [taskLine] + noteLines, at: index)
+    lines.insert(
+      contentsOf: terminated([taskLine] + noteLines, with: dominantEnding(of: lines)), at: index)
     return lines
   }
 
@@ -97,7 +99,9 @@ nonisolated enum ObsidianLineEditor {
     if isSameFile, draft.section == currentSection {
       let style = style(forTaskLine: lines[taskIndex])
       let (taskLine, noteLines) = formatLines(for: draft, orderedNumber: style.orderedNumber)
-      lines.replaceSubrange(taskIndex..<noteEndIndex, with: [taskLine] + noteLines)
+      lines.replaceSubrange(
+        taskIndex..<noteEndIndex,
+        with: terminated([taskLine] + noteLines, with: ending(of: lines[taskIndex])))
       return .sameFile(lines)
     }
 
@@ -150,6 +154,23 @@ nonisolated enum ObsidianLineEditor {
   }
 
   // MARK: - Line formatting
+
+  /// Appends `ending` (`"\r"` or empty) to each of `lines`.
+  private static func terminated(_ lines: [String], with ending: String) -> [String] {
+    ending.isEmpty ? lines : lines.map { $0 + ending }
+  }
+
+  /// Returns `"\r"` when most of a file's newline-terminated lines are CRLF, otherwise empty.
+  private static func dominantEnding(of lines: [String]) -> String {
+    let terminatedLines = lines.dropLast()
+    let crlfCount = terminatedLines.filter { $0.hasSuffix("\r") }.count
+    return crlfCount * 2 > terminatedLines.count ? "\r" : ""
+  }
+
+  /// Returns `"\r"` when `line` came from a CRLF line, otherwise empty.
+  private static func ending(of line: String) -> String {
+    line.hasSuffix("\r") ? "\r" : ""
+  }
 
   /// Swaps the checkbox in `line` from `fromCheckbox` to `toCheckbox`, handling both
   /// unordered (`- [checkbox] `) and ordered (`N. [checkbox] `) list formats.
@@ -237,7 +258,7 @@ nonisolated enum ObsidianLineEditor {
   // MARK: - Line ranges
 
   /// Resolves the task line identified by `identity` in `lines`, and returns its index plus the
-  /// index just past its trailing indented note lines.
+  /// end of its ``ObsidianTaskParser/TaskBlock``, the same range the parser reads as its notes.
   ///
   /// Matches by content fingerprint rather than trusting the persisted line number as ground
   /// truth — the file may have gained or lost lines elsewhere since `ref` was captured. Legacy
@@ -262,27 +283,25 @@ nonisolated enum ObsidianLineEditor {
       try selectPosition(
         among: candidates.map { $0 + 1 }, lineHint: identity.lineNumber, ref: nativeID)
     ]
-    var noteEnd = taskIndex + 1
-    while noteEnd < lines.count, ObsidianTaskParser.isIndented(lines[noteEnd]) {
-      noteEnd += 1
-    }
-    return (taskIndex, noteEnd)
+    return (taskIndex, ObsidianTaskParser.blockEnd(afterTaskAt: taskIndex, in: lines))
   }
 
-  /// Returns the position in `lineNumbers` chosen by
-  /// ``ObsidianTaskIdentity/selectCandidate(lineNumbers:lineHint:)``, throwing when none matches
-  /// or the choice is ambiguous.
+  /// Returns the position in `lineNumbers` that sits exactly on `lineHint`, via
+  /// ``ObsidianTaskIdentity/selectCandidate(lineNumbers:lineHint:requireExactHint:)``, throwing
+  /// when none matches or the choice is ambiguous.
   private static func selectPosition(
     among lineNumbers: [Int],
     lineHint: Int?,
     ref nativeID: String
   ) throws -> Int {
-    switch ObsidianTaskIdentity.selectCandidate(lineNumbers: lineNumbers, lineHint: lineHint) {
+    let selection = ObsidianTaskIdentity.selectCandidate(
+      lineNumbers: lineNumbers, lineHint: lineHint, requireExactHint: true)
+    switch selection {
     case .none:
       throw ObsidianProviderError.taskNotFound(nativeID)
     case .chosen(let position):
       return position
-    case .missingHint, .tie:
+    case .missingHint, .ambiguous:
       throw ObsidianProviderError.ambiguousTaskRef(nativeID)
     }
   }
@@ -335,7 +354,7 @@ nonisolated enum ObsidianLineEditor {
     var lastContentIndex = headingIndex
     var lineIndex = blockEnd - 1
     while lineIndex > headingIndex {
-      if !lines[lineIndex].trimmingCharacters(in: .whitespaces).isEmpty {
+      if !ObsidianTaskParser.isBlank(lines[lineIndex]) {
         lastContentIndex = lineIndex
         break
       }

@@ -36,6 +36,8 @@ For every conformer of `TaskProvider`, `ClosableTaskProvider`, and `WritableTask
 - Tolerant parsing of unsupported emojis (`🔁 🏁 🆔 ⛔`) — preserved on round-trip, not interpreted.
 - Ordered-list and unordered-list task forms.
 - File-pattern token expansion (`{year}`, `{week}`, `{month}`, `{day}`).
+- CRLF and mixed line endings: parsed without `\r`, preserved on every untouched line.
+- Write operations are gated by the generated-vault invariant suite (`ObsidianGeneratedVaultTests`): each write changes exactly the lines the generator's model says it owns. New write behavior extends the generator, not only named cases.
 
 ### Session store + aggregations
 

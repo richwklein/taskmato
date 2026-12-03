@@ -64,30 +64,29 @@ private func parse(_ content: String) -> [TaskItem] {
 
 // MARK: - Characterization
 
-/// Pins the Obsidian provider's current read/write behavior, quirks included, so the write-path
-/// refactor can prove it changes nothing. Tests named for a defect are flipped deliberately by
-/// the stage that fixes it, never edited to make a refactor pass.
+/// Pins the Obsidian provider's read/write behavior, quirks included. `characterization_` tests
+/// record behavior still in place; a fix flips its test to a `regression_` test, never edits one
+/// to make a refactor pass.
 @Suite("Obsidian — characterization")
 @MainActor
 struct ObsidianCharacterizationTests {
 
-  /// Editing a task whose notes span a blank line rewrites only the notes before the blank,
-  /// leaving the later note line duplicated.
-  @Test func characterization_editDuplicatesBlankSeparatedNotes() async throws {
+  /// Editing a task whose notes span a blank line rewrites the whole note block, keeping the blank.
+  @Test func regression_editPreservesBlankSeparatedNotes() async throws {
     let vault = try makeVault()
     defer { try? FileManager.default.removeItem(at: vault) }
     try write("- [ ] A\n    n1\n\n    n2\n- [ ] B", at: "tasks.md", in: vault)
     let provider = makeProvider(vaultURL: vault)
     let task = try #require((try await provider.tasks(in: nil)).first { $0.title == "A" })
-    #expect(task.notes == "n1\nn2")
+    #expect(task.notes == "n1\n\nn2")
 
     try await provider.updateTask(task.id, draft: unchangedDraft(for: task))
 
-    #expect(try read("tasks.md", in: vault) == "- [ ] A\n    n1\n    n2\n\n    n2\n- [ ] B")
+    #expect(try read("tasks.md", in: vault) == "- [ ] A\n    n1\n\n    n2\n- [ ] B")
   }
 
-  /// Deleting a task whose notes span a blank line leaves the note line after the blank behind.
-  @Test func characterization_deleteOrphansBlankSeparatedNote() async throws {
+  /// Deleting a task whose notes span a blank line removes every note line.
+  @Test func regression_deleteRemovesBlankSeparatedNotes() async throws {
     let vault = try makeVault()
     defer { try? FileManager.default.removeItem(at: vault) }
     try write("- [ ] A\n    n1\n\n    n2\n- [ ] B", at: "tasks.md", in: vault)
@@ -96,12 +95,11 @@ struct ObsidianCharacterizationTests {
 
     try await provider.deleteTask(task.id)
 
-    #expect(try read("tasks.md", in: vault) == "\n    n2\n- [ ] B")
+    #expect(try read("tasks.md", in: vault) == "- [ ] B")
   }
 
-  /// Moving a task to a missing heading in another file throws only after the source file has
-  /// already been rewritten without the task.
-  @Test func characterization_moveToMissingSectionDeletesTask() async throws {
+  /// Moving a task to a missing heading in another file throws before either file is written.
+  @Test func regression_moveToMissingSectionLeavesFilesUnchanged() async throws {
     let vault = try makeVault()
     defer { try? FileManager.default.removeItem(at: vault) }
     try write("## Here\n- [ ] Move me\n- [ ] Stay", at: "a.md", in: vault)
@@ -116,7 +114,7 @@ struct ObsidianCharacterizationTests {
       try await provider.updateTask(task.id, draft: draft)
     }
 
-    #expect(try read("a.md", in: vault) == "## Here\n- [ ] Stay")
+    #expect(try read("a.md", in: vault) == "## Here\n- [ ] Move me\n- [ ] Stay")
     #expect(try read("b.md", in: vault) == "## Other\n- [ ] Existing")
   }
 
@@ -141,8 +139,8 @@ struct ObsidianCharacterizationTests {
     #expect(tasks.first?.notes == nil)
   }
 
-  /// With duplicate task text and a shifted file, completion picks the copy nearest the stale
-  /// line hint, which can be the wrong one.
+  /// With duplicate task text and a shifted file, completion takes whichever copy now sits on the
+  /// stale line hint, which can be the wrong one.
   @Test func characterization_completeNearestLineWinsForShiftedDuplicate() async throws {
     let vault = try makeVault()
     defer { try? FileManager.default.removeItem(at: vault) }
@@ -160,8 +158,8 @@ struct ObsidianCharacterizationTests {
         == "- [ ] New 1\n- [ ] New 2\n- [x] Review\n- [ ] Other\n- [ ] Review")
   }
 
-  /// With duplicate task text and a shifted file, deletion removes the copy nearest the stale
-  /// line hint, which can be the wrong one.
+  /// With duplicate task text and a shifted file, deletion removes whichever copy now sits on the
+  /// stale line hint, which can be the wrong one.
   @Test func characterization_deleteNearestLineWinsForShiftedDuplicate() async throws {
     let vault = try makeVault()
     defer { try? FileManager.default.removeItem(at: vault) }
@@ -178,12 +176,13 @@ struct ObsidianCharacterizationTests {
       try read("tasks.md", in: vault) == "- [ ] New 1\n- [ ] New 2\n- [ ] Other\n- [ ] Review")
   }
 
-  /// Splitting on `"\n"` leaves a trailing `"\r"` on CRLF lines, and titles keep it.
-  @Test func characterization_crlfSplitBehavior() {
+  /// Splitting on `"\n"` leaves a trailing `"\r"` on CRLF lines, which parsing drops from titles
+  /// and notes.
+  @Test func regression_crlfTitlesExcludeCarriageReturn() {
     #expect("a\r\nb".components(separatedBy: "\n") == ["a\r", "b"])
 
     let tasks = parse("- [ ] A\r\n    note\r\n- [ ] B\r\n")
-    #expect(tasks.map(\.title) == ["A\r", "B\r"])
+    #expect(tasks.map(\.title) == ["A", "B"])
     #expect(tasks.first?.notes == "note")
     #expect(tasks.last?.notes == nil)
   }

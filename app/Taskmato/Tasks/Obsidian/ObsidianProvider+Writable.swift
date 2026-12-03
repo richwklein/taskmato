@@ -90,10 +90,13 @@ extension ObsidianProvider {
     ) { [weak self] in
       guard let self else { throw ObsidianProviderError.vaultNotConfigured }
       return try self.withVaultAccess(vaultURL) { _ in
-        let insertion = try ObsidianLineEditor.insert(
-          draft, into: try self.fileIO.readLines(at: fileURL), list: relPath)
-        try self.fileIO.write(insertion.lines, to: fileURL)
-        return insertion
+        try Self.retryingOnFileChange {
+          let snapshot = try self.fileIO.read(fileURL)
+          let insertion = try ObsidianLineEditor.insert(
+            draft, into: snapshot.lines, list: relPath)
+          try self.fileIO.write(insertion.lines, replacing: snapshot)
+          return insertion
+        }
       }
     }.value
 
@@ -127,21 +130,29 @@ extension ObsidianProvider {
     }
     let currentRelPath = identity.fileRelativePath
     let targetRelPath = draft.listID ?? currentRelPath
+    if targetRelPath != currentRelPath {
+      let listIDs = try await lists().map(\.id)
+      guard listIDs.contains(targetRelPath) else {
+        throw ObsidianProviderError.listNotFound(targetRelPath)
+      }
+    }
 
     try await Task.detached(priority: .userInitiated) { [weak self] in
       guard let self else { return }
       try self.withVaultAccess(vaultURL) { _ in
-        try Self.writeUpdatedTask(
-          context: UpdateTaskContext(
-            draft: draft,
-            ref: ref.nativeID,
-            identity: identity,
-            currentRelPath: currentRelPath,
-            targetRelPath: targetRelPath,
-            vaultURL: vaultURL
-          ),
-          fileIO: self.fileIO
-        )
+        try Self.retryingOnFileChange {
+          try Self.writeUpdatedTask(
+            context: UpdateTaskContext(
+              draft: draft,
+              ref: ref.nativeID,
+              identity: identity,
+              currentRelPath: currentRelPath,
+              targetRelPath: targetRelPath,
+              vaultURL: vaultURL
+            ),
+            fileIO: self.fileIO
+          )
+        }
       }
     }.value
   }
@@ -159,40 +170,46 @@ extension ObsidianProvider {
     try await Task.detached(priority: .userInitiated) { [weak self] in
       guard let self else { return }
       try self.withVaultAccess(vaultURL) { _ in
-        let lines = try ObsidianLineEditor.delete(
-          identity, from: try self.fileIO.readLines(at: fileURL), ref: ref.nativeID)
-        try self.fileIO.write(lines, to: fileURL)
+        try Self.retryingOnFileChange {
+          let snapshot = try self.fileIO.read(fileURL)
+          let lines = try ObsidianLineEditor.delete(
+            identity, from: snapshot.lines, ref: ref.nativeID)
+          try self.fileIO.write(lines, replacing: snapshot)
+        }
       }
     }.value
   }
 
   /// Applies an update or move to the task identified by `ref`.
   ///
-  /// A move to another file writes the source before reading the destination.
+  /// Both files of a move are read and edited before either is written, and the destination is
+  /// written first: a failure in between leaves the task in both files, never in neither.
   private nonisolated static func writeUpdatedTask(
     context: UpdateTaskContext,
     fileIO: any ObsidianFileIO
   ) throws {
-    let sourceFileURL = context.vaultURL.appending(path: context.currentRelPath)
+    let source = try fileIO.read(context.vaultURL.appending(path: context.currentRelPath))
     let result = try ObsidianLineEditor.update(
       context.identity,
-      in: try fileIO.readLines(at: sourceFileURL),
+      in: source.lines,
       draft: context.draft,
       ref: context.ref,
       targetList: context.targetRelPath
     )
     switch result {
     case .sameFile(let lines):
-      try fileIO.write(lines, to: sourceFileURL)
+      try fileIO.write(lines, replacing: source)
     case .movedOut(let sourceLines):
-      try fileIO.write(sourceLines, to: sourceFileURL)
-      let destFileURL = context.vaultURL.appending(path: context.targetRelPath)
-      let destLines = try ObsidianLineEditor.insertMoved(
-        context.draft,
-        into: try fileIO.readLines(at: destFileURL),
-        list: context.targetRelPath
-      )
-      try fileIO.write(destLines, to: destFileURL)
+      let destination = try fileIO.read(context.vaultURL.appending(path: context.targetRelPath))
+      let destinationLines = try ObsidianLineEditor.insertMoved(
+        context.draft, into: destination.lines, list: context.targetRelPath)
+      try fileIO.verify(source)
+      try fileIO.write(destinationLines, replacing: destination)
+      do {
+        try fileIO.write(sourceLines, replacing: source)
+      } catch {
+        throw ObsidianProviderError.moveIncomplete(source: context.currentRelPath)
+      }
     }
   }
 }
