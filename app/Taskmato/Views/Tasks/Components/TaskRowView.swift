@@ -41,6 +41,12 @@ struct TaskRowView: View {
             TaskNoteView(notes: notes, format: task.format)
           }
           TaskMetadataLabel(presenter: presenter, now: now)
+          if let parentTitle = task.parentTitle {
+            Text(AppLabels.Task.parentContext(parentTitle))
+              .font(.taskLineage)
+              .foregroundStyle(.tertiary)
+              .lineLimit(1)
+          }
           if let lineage = presenter.displayLineage {
             TaskLineageRow(lineage: lineage)
           }
@@ -58,6 +64,8 @@ struct TaskRowView: View {
     ) {
       Button("Delete", role: .destructive) { presenter.onDelete?() }
       Button("Cancel", role: .cancel) {}
+    } message: {
+      if let message = presenter.deleteMessage { Text(message) }
     }
   }
 

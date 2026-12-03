@@ -40,6 +40,9 @@ final class ObsidianProvider: WritableTaskProvider {
   /// always date-only, matching the obsidian-tasks plugin other tools in a vault expect.
   let supportsDueTime: Bool = false
 
+  /// Tasks nested under a task line in a vault file are first-class children of that task.
+  let supportsSubtasks: Bool = true
+
   /// The user-selected vault directory, resolved from the stored security-scoped bookmark.
   private(set) var vaultURL: URL?
 
@@ -200,11 +203,15 @@ final class ObsidianProvider: WritableTaskProvider {
   /// Resolves duplicate content fingerprints with the persisted line as a non-authoritative hint.
   func resolve(_ ref: TaskRef, among tasks: [TaskItem]) -> TaskItem? {
     let candidates = tasks.filter { matches(ref, to: $0) }
+    let persisted = ObsidianTaskIdentity.parseNativeID(ref.nativeID)
     let selection = ObsidianTaskIdentity.selectCandidate(
-      lineNumbers: candidates.map {
-        ObsidianTaskIdentity.parseNativeID($0.id.nativeID)?.lineNumber
+      candidates.map {
+        let parsed = ObsidianTaskIdentity.parseNativeID($0.id.nativeID)
+        return ObsidianTaskIdentity.Candidate(
+          lineNumber: parsed?.lineNumber, context: parsed?.context)
       },
-      lineHint: ObsidianTaskIdentity.parseNativeID(ref.nativeID)?.lineNumber
+      lineHint: persisted?.lineNumber,
+      context: persisted?.context
     )
     switch selection {
     case .chosen(let position):

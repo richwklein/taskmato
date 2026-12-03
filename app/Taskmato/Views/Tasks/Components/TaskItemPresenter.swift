@@ -41,21 +41,29 @@ struct TaskItemPresenter {
 
   /// The complete action, present only for an active task whose provider supports completion.
   var onComplete: (() -> Void)? {
-    if case .active(let onComplete, _) = kind { return onComplete }
+    if case .active(let onComplete, _, _) = kind { return onComplete }
     return nil
   }
 
   /// The restore action, present for any completed task.
   var onRestore: (() -> Void)? {
-    if case .completed(let onRestore, _) = kind { return onRestore }
+    if case .completed(let onRestore, _, _) = kind { return onRestore }
     return nil
   }
 
   /// The permanent-delete action, present for an active or completed task on a writable provider.
   var onDelete: (() -> Void)? {
     switch kind {
-    case .active(_, let onDelete): return onDelete
-    case .completed(_, let onDelete): return onDelete
+    case .active(_, let onDelete, _): return onDelete
+    case .completed(_, let onDelete, _): return onDelete
+    }
+  }
+
+  /// Extra text for the delete confirmation, such as a subtask disclosure, or `nil` for none.
+  var deleteMessage: String? {
+    switch kind {
+    case .active(_, _, let message): return message
+    case .completed(_, _, let message): return message
     }
   }
 

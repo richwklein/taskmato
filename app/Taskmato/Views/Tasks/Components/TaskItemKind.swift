@@ -10,7 +10,10 @@
 enum TaskItemKind {
   /// An incomplete task. `onComplete` is `nil` for read-only providers; `onDelete` is `nil` for
   /// non-writable providers (permanent delete is offered only against writable ones).
-  case active(onComplete: (() -> Void)?, onDelete: (() -> Void)?)
+  /// `deleteMessage` is extra text for the delete confirmation, such as a subtask disclosure.
+  case active(
+    onComplete: (() -> Void)?, onDelete: (() -> Void)?, deleteMessage: String? = nil)
   /// A completed task. `onDelete` is `nil` for non-writable providers.
-  case completed(onRestore: () -> Void, onDelete: (() -> Void)?)
+  case completed(
+    onRestore: () -> Void, onDelete: (() -> Void)?, deleteMessage: String? = nil)
 }

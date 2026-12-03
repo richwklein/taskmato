@@ -44,8 +44,9 @@ nonisolated enum ObsidianLineEditor {
   nonisolated enum UpdateResult {
     /// The task stays in its file; the associated lines are that file's new content.
     case sameFile([String])
-    /// The task moves to another file; the associated lines are the source file without it.
-    case movedOut(source: [String])
+    /// The task moves to another file; `source` is the file without the task's subtree, and
+    /// `carrying` holds the rebased descendant lines to write after the moved task.
+    case movedOut(source: [String], carrying: [String])
   }
 
   // MARK: - Operations
@@ -63,19 +64,22 @@ nonisolated enum ObsidianLineEditor {
     return Insertion(lines: lines, taskLine: taskLine, lineNumber: index + 1)
   }
 
-  /// Inserts a task moved in from another file or section, without the empty-file handling a
-  /// fresh insertion applies.
+  /// Inserts a task moved in from another file or section, followed by its rebased descendant
+  /// lines, without the empty-file handling a fresh insertion applies.
   static func insertMoved(
     _ draft: TaskDraft,
     into lines: [String],
-    list: String
+    list: String,
+    carrying descendants: [String] = []
   ) throws -> [String] {
     var lines = lines
     let index = try insertionIndex(forSection: draft.section, in: lines, list: list)
     let style = style(forInsertionAt: index, in: lines, section: draft.section)
     let (taskLine, noteLines) = formatLines(for: draft, orderedNumber: style.orderedNumber)
     lines.insert(
-      contentsOf: terminated([taskLine] + noteLines, with: dominantEnding(of: lines)), at: index)
+      contentsOf: terminated([taskLine] + noteLines, with: dominantEnding(of: lines))
+        + descendants,
+      at: index)
     return lines
   }
 
@@ -92,33 +96,39 @@ nonisolated enum ObsidianLineEditor {
     targetList: String
   ) throws -> UpdateResult {
     var lines = lines
-    let (taskIndex, noteEndIndex) = try lineRange(for: identity, in: lines, ref: nativeID)
+    let target = try lineRange(for: identity, in: lines, ref: nativeID)
+    let taskIndex = target.taskIndex
     let currentSection = section(ofLineAt: taskIndex, in: lines)
     let isSameFile = targetList == identity.fileRelativePath
 
     if isSameFile, draft.section == currentSection {
       let style = style(forTaskLine: lines[taskIndex])
-      let (taskLine, noteLines) = formatLines(for: draft, orderedNumber: style.orderedNumber)
+      let (taskLine, noteLines) = formatLines(
+        for: draft, orderedNumber: style.orderedNumber, indent: target.indent)
       lines.replaceSubrange(
-        taskIndex..<noteEndIndex,
+        taskIndex..<target.ownBlockEnd,
         with: terminated([taskLine] + noteLines, with: ending(of: lines[taskIndex])))
       return .sameFile(lines)
     }
 
-    lines.removeSubrange(taskIndex..<noteEndIndex)
-    guard isSameFile else { return .movedOut(source: lines) }
-    return .sameFile(try insertMoved(draft, into: lines, list: targetList))
+    let descendants = lines[target.ownBlockEnd..<target.subtreeEnd].map {
+      rebased($0, byRemoving: target.width)
+    }
+    lines.removeSubrange(taskIndex..<target.subtreeEnd)
+    guard isSameFile else { return .movedOut(source: lines, carrying: descendants) }
+    return .sameFile(
+      try insertMoved(draft, into: lines, list: targetList, carrying: descendants))
   }
 
-  /// Removes the task identified by `identity`, including its trailing indented note lines.
+  /// Removes the task identified by `identity`, including its notes and every nested descendant.
   static func delete(
     _ identity: ObsidianTaskIdentity.Components,
     from lines: [String],
     ref nativeID: String
   ) throws -> [String] {
     var lines = lines
-    let (taskIndex, noteEndIndex) = try lineRange(for: identity, in: lines, ref: nativeID)
-    lines.removeSubrange(taskIndex..<noteEndIndex)
+    let target = try lineRange(for: identity, in: lines, ref: nativeID)
+    lines.removeSubrange(target.taskIndex..<target.subtreeEnd)
     return lines
   }
 
@@ -132,24 +142,26 @@ nonisolated enum ObsidianLineEditor {
     fallbackFrom: String? = nil,
     ref nativeID: String
   ) throws -> [String] {
-    let matches = lines.enumerated().compactMap { index, line -> (Int, String)? in
+    let blocks = ObsidianTaskParser.blockLayout(lines)
+    typealias Match = (block: ObsidianTaskParser.TaskBlock, line: String)
+    let matches = blocks.compactMap { block -> Match? in
+      let line = lines[block.taskIndex]
       if let fingerprint = identity.fingerprint {
         guard ObsidianTaskIdentity.fingerprint(for: line) == fingerprint else { return nil }
       } else {
-        guard identity.lineNumber == index + 1 else { return nil }
+        guard identity.lineNumber == block.taskIndex + 1 else { return nil }
       }
       guard
         let rewritten = rewriteLine(line, from: fromCheckbox, to: toCheckbox)
           ?? fallbackFrom.flatMap({ rewriteLine(line, from: $0, to: toCheckbox) })
       else { return nil }
-      return (index, rewritten)
+      return (block, rewritten)
     }
-    let (index, rewritten) = matches[
-      try selectPosition(
-        among: matches.map { $0.0 + 1 }, lineHint: identity.lineNumber, ref: nativeID)
-    ]
+    let position = try selectPosition(
+      among: matches.map { candidate(for: $0.block, in: lines) }, identity: identity,
+      ref: nativeID)
     var lines = lines
-    lines[index] = rewritten
+    lines[matches[position].block.taskIndex] = matches[position].line
     return lines
   }
 
@@ -173,47 +185,70 @@ nonisolated enum ObsidianLineEditor {
   }
 
   /// Swaps the checkbox in `line` from `fromCheckbox` to `toCheckbox`, handling both
-  /// unordered (`- [checkbox] `) and ordered (`N. [checkbox] `) list formats.
+  /// unordered (`- [checkbox] `) and ordered (`N. [checkbox] `) list formats at any indent.
   /// Returns the rewritten line, or `nil` if no matching checkbox was found.
   private static func rewriteLine(
     _ line: String,
     from fromCheckbox: String,
     to toCheckbox: String
   ) -> String? {
+    let (indent, body) = ObsidianTaskParser.splitIndent(line)
     let unordered = "- [\(fromCheckbox)] "
-    if line.hasPrefix(unordered) {
-      return "- [\(toCheckbox)] " + line.dropFirst(unordered.count)
+    if body.hasPrefix(unordered) {
+      return String(indent) + "- [\(toCheckbox)] " + String(body.dropFirst(unordered.count))
     }
-    var idx = line.startIndex
-    while idx < line.endIndex, line[idx].isNumber {
-      idx = line.index(after: idx)
+    var idx = body.startIndex
+    while idx < body.endIndex, body[idx].isNumber {
+      idx = body.index(after: idx)
     }
-    guard idx > line.startIndex else { return nil }
-    let numPart = String(line[..<idx])
-    let remainder = String(line[idx...])
+    guard idx > body.startIndex else { return nil }
+    let numPart = body[..<idx]
+    let remainder = body[idx...]
     let orderedSuffix = ". [\(fromCheckbox)] "
     guard remainder.hasPrefix(orderedSuffix) else { return nil }
-    return numPart + ". [\(toCheckbox)] " + remainder.dropFirst(orderedSuffix.count)
+    return String(indent) + numPart + ". [\(toCheckbox)] "
+      + String(remainder.dropFirst(orderedSuffix.count))
+  }
+
+  /// Removes up to `width` columns of leading whitespace from a non-blank `line`.
+  private static func rebased(_ line: String, byRemoving width: Int) -> String {
+    guard !ObsidianTaskParser.isBlank(line) else { return line }
+    var removed = 0
+    var index = line.startIndex
+    while index < line.endIndex, removed < width {
+      let step: Int
+      switch line[index] {
+      case " ": step = 1
+      case "\t": step = 4
+      default: return String(line[index...])
+      }
+      removed += step
+      index = line.index(after: index)
+    }
+    return String(line[index...])
   }
 
   /// Builds the task line and note lines for `draft` via ``ObsidianTaskLineFormatter``.
-  private static func formatLines(for draft: TaskDraft, orderedNumber: Int?) -> (
-    taskLine: String, noteLines: [String]
-  ) {
+  private static func formatLines(
+    for draft: TaskDraft,
+    orderedNumber: Int?,
+    indent: String = ""
+  ) -> (taskLine: String, noteLines: [String]) {
     let formatter = ObsidianTaskLineFormatter()
     let taskLine = formatter.formatLine(
       title: draft.title,
       orderedNumber: orderedNumber,
       priority: draft.priority,
-      dueDate: draft.dueDate
+      dueDate: draft.dueDate,
+      indent: indent
     )
-    return (taskLine, formatter.formatNoteLines(draft.notes))
+    return (taskLine, formatter.formatNoteLines(draft.notes, indent: indent))
   }
 
   /// Returns the style for a new task inserted at `insertionIndex`.
   ///
-  /// New tasks use the nearest preceding recognized task within the destination section, or the
-  /// nearest preceding recognized task anywhere in the file when `section` is `nil`.
+  /// New tasks use the nearest preceding top-level task within the destination section, or the
+  /// nearest one anywhere in the file when `section` is `nil`.
   private static func style(
     forInsertionAt insertionIndex: Int,
     in lines: [String],
@@ -222,9 +257,10 @@ nonisolated enum ObsidianLineEditor {
     var lineIndex = insertionIndex - 1
     while lineIndex >= 0 {
       let line = lines[lineIndex]
-      if ObsidianTaskParser.isIncompleteTask(line) || ObsidianTaskParser.isCompletedTask(line) {
-        return style(forInsertedTaskLine: line)
-      }
+      let isTopLevelTask =
+        ObsidianTaskParser.splitIndent(line).indent.isEmpty
+        && (ObsidianTaskParser.isIncompleteTask(line) || ObsidianTaskParser.isCompletedTask(line))
+      if isTopLevelTask { return style(forInsertedTaskLine: line) }
       if section != nil {
         if ObsidianTaskParser.h1(line) != nil || ObsidianTaskParser.subheading(line) != nil {
           break
@@ -257,8 +293,17 @@ nonisolated enum ObsidianLineEditor {
 
   // MARK: - Line ranges
 
-  /// Resolves the task line identified by `identity` in `lines`, and returns its index plus the
-  /// end of its ``ObsidianTaskParser/TaskBlock``, the same range the parser reads as its notes.
+  /// A resolved task's line extents and indent.
+  private struct LineTarget {
+    let taskIndex: Int
+    let ownBlockEnd: Int
+    let subtreeEnd: Int
+    let indent: String
+    let width: Int
+  }
+
+  /// Resolves the task line identified by `identity` in `lines`, with the extents of its
+  /// ``ObsidianTaskParser/TaskBlock``, the same ranges the parser reads.
   ///
   /// Matches by content fingerprint rather than trusting the persisted line number as ground
   /// truth — the file may have gained or lost lines elsewhere since `ref` was captured. Legacy
@@ -268,34 +313,48 @@ nonisolated enum ObsidianLineEditor {
     for identity: ObsidianTaskIdentity.Components,
     in lines: [String],
     ref nativeID: String
-  ) throws -> (taskIndex: Int, noteEndIndex: Int) {
-    let candidates = lines.indices.filter { index in
-      guard
-        ObsidianTaskParser.isIncompleteTask(lines[index])
-          || ObsidianTaskParser.isCompletedTask(lines[index])
-      else { return false }
+  ) throws -> LineTarget {
+    let candidates = ObsidianTaskParser.blockLayout(lines).filter { block in
       if let fingerprint = identity.fingerprint {
-        return ObsidianTaskIdentity.fingerprint(for: lines[index]) == fingerprint
+        return ObsidianTaskIdentity.fingerprint(for: lines[block.taskIndex]) == fingerprint
       }
-      return identity.lineNumber == index + 1
+      return identity.lineNumber == block.taskIndex + 1
     }
-    let taskIndex = candidates[
+    let block = candidates[
       try selectPosition(
-        among: candidates.map { $0 + 1 }, lineHint: identity.lineNumber, ref: nativeID)
+        among: candidates.map { candidate(for: $0, in: lines) }, identity: identity,
+        ref: nativeID)
     ]
-    return (taskIndex, ObsidianTaskParser.blockEnd(afterTaskAt: taskIndex, in: lines))
+    return LineTarget(
+      taskIndex: block.taskIndex,
+      ownBlockEnd: block.ownBlockEnd,
+      subtreeEnd: block.subtreeEnd,
+      indent: String(ObsidianTaskParser.splitIndent(lines[block.taskIndex]).indent),
+      width: block.indent
+    )
   }
 
-  /// Returns the position in `lineNumbers` that sits exactly on `lineHint`, via
-  /// ``ObsidianTaskIdentity/selectCandidate(lineNumbers:lineHint:requireExactHint:)``, throwing
-  /// when none matches or the choice is ambiguous.
+  /// Returns `block` as a selection candidate, with its parent task's fingerprint as context.
+  private static func candidate(
+    for block: ObsidianTaskParser.TaskBlock,
+    in lines: [String]
+  ) -> ObsidianTaskIdentity.Candidate {
+    ObsidianTaskIdentity.Candidate(
+      lineNumber: block.taskIndex + 1,
+      context: block.parentIndex.map { ObsidianTaskIdentity.fingerprint(for: lines[$0]) })
+  }
+
+  /// Returns the position in `candidates` that sits exactly on the ref's line hint within its
+  /// parent context, via ``ObsidianTaskIdentity/selectCandidate(_:lineHint:context:requireExactHint:)``,
+  /// throwing when none matches or the choice is ambiguous.
   private static func selectPosition(
-    among lineNumbers: [Int],
-    lineHint: Int?,
+    among candidates: [ObsidianTaskIdentity.Candidate],
+    identity: ObsidianTaskIdentity.Components,
     ref nativeID: String
   ) throws -> Int {
     let selection = ObsidianTaskIdentity.selectCandidate(
-      lineNumbers: lineNumbers, lineHint: lineHint, requireExactHint: true)
+      candidates, lineHint: identity.lineNumber, context: identity.context,
+      requireExactHint: true)
     switch selection {
     case .none:
       throw ObsidianProviderError.taskNotFound(nativeID)

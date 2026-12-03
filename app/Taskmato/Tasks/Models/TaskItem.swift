@@ -55,6 +55,15 @@ nonisolated struct TaskItem: Identifiable, Hashable, Codable, Sendable {
 
   /// Wall-clock time when the task was created in the source provider, if known.
   var createdAt: Date?
+
+  /// The nearest task ancestor, or `nil` for a task with no parent task.
+  var parentID: TaskRef?
+
+  /// Title of the parent task, or of the enclosing plain list item when no task encloses this one.
+  var parentTitle: String?
+
+  /// Number of descendant tasks, or `nil` when the provider does not report one.
+  var descendantCount: Int?
 }
 
 extension TaskItem {

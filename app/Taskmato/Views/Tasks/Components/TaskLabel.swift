@@ -98,6 +98,15 @@ enum AppLabels {
     static let copy = AppLabel("Copy", systemImage: "doc.on.doc")
     /// Copies a task to the clipboard, then deletes it from its writable provider.
     static let cut = AppLabel("Cut", systemImage: "scissors")
+    /// Shown in the delete dialog when a task is known to own `count` nested tasks.
+    static func deleteSubtasksMessage(count: Int) -> String {
+      let noun = count == 1 ? "1 subtask" : "\(count) subtasks"
+      return "This also deletes \(noun) and anything nested under them."
+    }
+    /// Shown in the delete dialog when a subtask-capable provider reports no descendant count.
+    static let deleteMaybeSubtasksMessage = "This may also delete its subtasks."
+    /// Shown on a row whose task sits under a parent task or plain list item.
+    static func parentContext(_ title: String) -> String { "↳ \(title)" }
     /// Greyed-out File-menu placeholder shown when no resolvable task is selected; every
     /// enabled instance instead uses ``TaskProviderLink/title`` to name the provider.
     static let openInProvider = AppLabel("Open in Provider", systemImage: "arrow.up.forward.app")

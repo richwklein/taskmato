@@ -112,6 +112,7 @@ extension TaskDetailView {
       } label: {
         Label(AppLabels.Task.cut.title, systemImage: AppLabels.Task.cut.systemImage)
       }
+      .disabled(!deleteSafety(for: task).canCut)
     }
     Button {
       copyToPasteboard(task)
@@ -144,6 +145,7 @@ extension TaskDetailView {
       } label: {
         Label(AppLabels.Task.cut.title, systemImage: AppLabels.Task.cut.systemImage)
       }
+      .disabled(!deleteSafety(for: task).canCut)
     }
     Button {
       copyToPasteboard(task)

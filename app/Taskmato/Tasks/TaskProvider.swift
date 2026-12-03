@@ -116,6 +116,8 @@ extension ClosableTaskProvider {
 extension WritableTaskProvider {
   var supportsDueTime: Bool { true }
 
+  var supportsSubtasks: Bool { false }
+
   /// Providers without list-affecting configuration use the empty token, which never changes.
   var listConfiguration: ListConfigurationToken { ListConfigurationToken() }
 }
@@ -139,6 +141,11 @@ protocol WritableTaskProvider: ClosableTaskProvider {
   /// Obsidian's `📅 YYYY-MM-DD`, which always writes date-only) override this to `false` so the
   /// Add Task dialog doesn't offer a "due time" affordance that would silently be dropped.
   var supportsDueTime: Bool { get }
+
+  /// Whether tasks can nest under a parent task, so deleting one may also delete descendants.
+  ///
+  /// `false` by default; a provider that sets it must report ``TaskItem/descendantCount``.
+  var supportsSubtasks: Bool { get }
 
   /// A value that changes whenever the configuration determining ``lists()`` membership changes
   /// (an edited pattern filter or a switched source), letting views know when to reload cached

@@ -41,7 +41,8 @@ extension TaskDetailView {
   /// or an empty array when there is nothing selected or it is not writable.
   private func cutPayloads() -> [TaskClipboardPayload] {
     guard let task = selectedTask(),
-      clipboardService.canCut(isWritable: registry.writableProvider(for: task.id) != nil)
+      clipboardService.canCut(isWritable: registry.writableProvider(for: task.id) != nil),
+      deleteSafety(for: task).canCut
     else { return [] }
     handleDelete(task)
     return [clipboardService.payload(for: task)]
@@ -121,6 +122,14 @@ extension TaskDetailView {
   func canCutSelection() -> Bool {
     guard let task = selectedTask() else { return false }
     return clipboardService.canCut(isWritable: registry.writableProvider(for: task.id) != nil)
+      && deleteSafety(for: task).canCut
+  }
+
+  /// The delete disclosure and cut gate for `task` against its provider's subtask support.
+  func deleteSafety(for task: TaskItem) -> TaskDeleteSafety {
+    TaskDeleteSafety(
+      task: task,
+      supportsSubtasks: registry.writableProvider(for: task.id)?.supportsSubtasks == true)
   }
 
   /// Whether the current selection can be deleted.
@@ -207,6 +216,10 @@ extension TaskDetailView {
       ) {
         Button("Delete", role: .destructive) { confirmDeleteSelection() }
         Button("Cancel", role: .cancel) {}
+      } message: {
+        if let task = activeDeleteCandidate, let message = deleteSafety(for: task).deleteMessage {
+          Text(message)
+        }
       }
   }
 

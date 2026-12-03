@@ -440,7 +440,8 @@ extension TaskDetailView {
     let canDelete = registry.provider(for: task.id) is (any WritableTaskProvider)
     return .completed(
       onRestore: { handleRestore(task) },
-      onDelete: canDelete ? { handleDelete(task) } : nil
+      onDelete: canDelete ? { handleDelete(task) } : nil,
+      deleteMessage: deleteSafety(for: task).deleteMessage
     )
   }
 
@@ -452,7 +453,8 @@ extension TaskDetailView {
     let canDelete = registry.writableProvider(for: task.id) != nil
     return .active(
       onComplete: onCompleteHandler(for: task),
-      onDelete: canDelete ? { handleDelete(task) } : nil
+      onDelete: canDelete ? { handleDelete(task) } : nil,
+      deleteMessage: deleteSafety(for: task).deleteMessage
     )
   }
 

@@ -10,7 +10,7 @@ import Foundation
 /// Passed to ``LocalProvider/addTask(_:)`` and ``LocalProvider/updateTask(_:draft:)``
 /// to apply user input to the task store without exposing the full ``LocalTask`` model
 /// to the view layer.
-struct TaskDraft {
+nonisolated struct TaskDraft {
 
   /// The task title. Must be non-empty before submission.
   var title: String = ""

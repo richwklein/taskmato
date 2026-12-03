@@ -215,12 +215,12 @@ struct ObsidianTaskParserTests {
     #expect(parse(content)[0].notes == nil)
   }
 
-  @Test func nestedTaskLineBecomesNoteForParent() {
-    // Indented task lines are treated as notes, not new tasks (matches obsidian-tasks behavior)
-    let content = "- [ ] Parent task\n    - [ ] Nested item"
-    let tasks = parse(content)
-    #expect(tasks.count == 1)
-    #expect(tasks[0].notes?.contains("- [ ] Nested item") == true)
+  @Test func nestedTaskLineBecomesChildTask() {
+    let tasks = parse("- [ ] Parent task\n    - [ ] Nested item")
+    #expect(tasks.map(\.title) == ["Parent task", "Nested item"])
+    #expect(tasks[0].notes == nil)
+    #expect(tasks[1].parentID == tasks[0].id)
+    #expect(tasks[1].parentTitle == "Parent task")
   }
 
   // MARK: - Sections

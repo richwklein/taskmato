@@ -157,7 +157,7 @@ extension ObsidianProvider {
     }.value
   }
 
-  /// Removes the task identified by `ref`, including its trailing indented note lines.
+  /// Removes the task identified by `ref`, including its notes and every nested descendant.
   func deleteTask(_ ref: TaskRef) async throws {
     guard let vaultURL else {
       throw ObsidianProviderError.vaultNotConfigured
@@ -199,10 +199,11 @@ extension ObsidianProvider {
     switch result {
     case .sameFile(let lines):
       try fileIO.write(lines, replacing: source)
-    case .movedOut(let sourceLines):
+    case .movedOut(let sourceLines, let descendants):
       let destination = try fileIO.read(context.vaultURL.appending(path: context.targetRelPath))
       let destinationLines = try ObsidianLineEditor.insertMoved(
-        context.draft, into: destination.lines, list: context.targetRelPath)
+        context.draft, into: destination.lines, list: context.targetRelPath,
+        carrying: descendants)
       try fileIO.verify(source)
       try fileIO.write(destinationLines, replacing: destination)
       do {

@@ -118,25 +118,31 @@ struct ObsidianCharacterizationTests {
     #expect(try read("b.md", in: vault) == "## Other\n- [ ] Existing")
   }
 
-  /// A checkbox indented two spaces under a task is neither a task nor part of its notes.
-  @Test func characterization_twoSpaceIndentedTaskIsDropped() {
+  /// A checkbox indented two spaces under a task is a child task, not a note.
+  @Test func regression_twoSpaceIndentedTaskIsChild() {
     let tasks = parse("- [ ] Parent\n  - [ ] Child")
-    #expect(tasks.map(\.title) == ["Parent"])
-    #expect(tasks.first?.notes == nil)
+    #expect(tasks.map(\.title) == ["Parent", "Child"])
+    #expect(tasks[0].notes == nil)
+    #expect(tasks[1].parentID == tasks[0].id)
+    #expect(tasks[1].parentTitle == "Parent")
   }
 
-  /// A checkbox indented one tab under a task is folded into the parent's notes.
-  @Test func characterization_tabIndentedTaskBecomesParentNotes() {
+  /// A checkbox indented one tab under a task is a child task, leaving the parent without notes.
+  @Test func regression_tabIndentedTaskIsChild() {
     let tasks = parse("- [ ] Parent\n\t- [ ] Child")
-    #expect(tasks.map(\.title) == ["Parent"])
-    #expect(tasks.first?.notes == "- [ ] Child")
+    #expect(tasks.map(\.title) == ["Parent", "Child"])
+    #expect(tasks[0].notes == nil)
+    #expect(tasks[1].parentID == tasks[0].id)
   }
 
-  /// A checkbox nested under a plain bullet is dropped.
-  @Test func characterization_taskUnderPlainBulletIsDropped() {
+  /// A checkbox nested under a plain bullet is a top-level task labeled with the bullet text.
+  @Test func regression_taskUnderPlainBulletKeepsBulletAsContext() {
     let tasks = parse("- Project X\n\t- [ ] Call vendor\n- [ ] Goal")
-    #expect(tasks.map(\.title) == ["Goal"])
-    #expect(tasks.first?.notes == nil)
+    #expect(tasks.map(\.title) == ["Call vendor", "Goal"])
+    #expect(tasks[0].parentID == nil)
+    #expect(tasks[0].parentTitle == "Project X")
+    #expect(tasks[1].notes == nil)
+    #expect(tasks[1].parentTitle == nil)
   }
 
   /// With duplicate task text and a shifted file, completion takes whichever copy now sits on the
