@@ -128,6 +128,12 @@ struct ObsidianTaskLineFormatterTests {
     #expect(item.dueDate == date("2026-08-08"))
   }
 
+  @Test func roundTripsWikilinkTitle() {
+    let title = "[[2026-Q4#^q4-c5|Q4-C5]] De-risk"
+    let item = roundTrip(formatter.formatLine(title: title))
+    #expect(item.title == title)
+  }
+
   // MARK: - Note lines
 
   @Test func formatsNoteLinesWithFourSpaceIndent() {

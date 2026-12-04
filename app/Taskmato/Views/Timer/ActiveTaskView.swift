@@ -130,7 +130,7 @@ struct ActiveTaskView: View {
       HStack(alignment: .firstTextBaseline, spacing: .iconLabel) {
         PriorityGlyph(priority: task.priority)
         VStack(alignment: .leading, spacing: .stackTight) {
-          if let parentTitle = task.parentTitle {
+          if let parentTitle = task.displayParentTitle {
             Text(parentTitle)
               .font(.taskLineage)
               .foregroundStyle(.tertiary)

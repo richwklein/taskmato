@@ -70,8 +70,28 @@ extension TaskItem {
 
   /// The title rendered as an `AttributedString` with inline markdown interpretation.
   ///
-  /// Falls back to plain text when `format` is not `.markdown` or when parsing fails.
+  /// Wikilinks become `obsidian://` links when the task comes from an Obsidian note. Falls back to
+  /// plain text when `format` is not `.markdown` or when parsing fails.
   var markdownTitle: AttributedString {
-    format.attributedString(for: title)
+    guard format == .markdown, let note = obsidianNote else {
+      return format.attributedString(for: title)
+    }
+    return format.attributedString(
+      for: Wikilink.markdownLinks(in: title, vault: note.vault, file: note.file))
+  }
+
+  /// The vault and vault-relative note path from an `obsidian://open` source URL.
+  private var obsidianNote: (vault: String, file: String)? {
+    guard let sourceURL, sourceURL.scheme == "obsidian",
+      let items = URLComponents(url: sourceURL, resolvingAgainstBaseURL: false)?.queryItems,
+      let vault = items.first(where: { $0.name == "vault" })?.value,
+      let file = items.first(where: { $0.name == "file" })?.value
+    else { return nil }
+    return (vault, file)
+  }
+
+  /// The parent title with wikilinks resolved for display; `parentTitle` itself stays raw.
+  var displayParentTitle: String? {
+    parentTitle.map(format.displayText(for:))
   }
 }
