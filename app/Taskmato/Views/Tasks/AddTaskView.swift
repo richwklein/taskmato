@@ -64,7 +64,7 @@ struct AddTaskView: View {
         .font(.sheetTitle)
 
       if !isEditing, let parent {
-        Text("Under \(parent.title)")
+        Text("Under \(parent.format.displayText(for: parent.title))")
           .font(.callout)
           .foregroundStyle(.secondary)
           .lineLimit(1)

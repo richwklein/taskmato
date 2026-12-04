@@ -17,9 +17,15 @@ nonisolated enum ContentFormat: Codable, Sendable {
 
 extension ContentFormat {
 
-  /// Renders `text` per this format: verbatim for `.plainText`, inline-Markdown-parsed for
-  /// `.markdown` (falling back to plain text on parse failure). Parsed results are cached so
-  /// dense list/grid rendering does not re-parse identical strings on every `body` evaluation.
+  /// Returns `text` as displayed per this format: verbatim for `.plainText`, wikilinks resolved for `.markdown`.
+  func displayText(for text: String) -> String {
+    self == .markdown ? Wikilink.displayText(in: text) : text
+  }
+
+  /// Renders `text` per this format: verbatim for `.plainText`, wikilink-resolved and
+  /// inline-Markdown-parsed for `.markdown` (falling back to plain text on parse failure). Parsed
+  /// results are cached so dense list/grid rendering does not re-parse identical strings on every
+  /// `body` evaluation.
   func attributedString(for text: String) -> AttributedString {
     guard self == .markdown else { return AttributedString(text) }
     let key = text as NSString
@@ -27,7 +33,9 @@ extension ContentFormat {
     let options = AttributedString.MarkdownParsingOptions(
       interpretedSyntax: .inlineOnlyPreservingWhitespace
     )
-    let parsed = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    let display = displayText(for: text)
+    let parsed =
+      (try? AttributedString(markdown: display, options: options)) ?? AttributedString(display)
     Self.parseCache.setObject(Box(parsed), forKey: key)
     return parsed
   }

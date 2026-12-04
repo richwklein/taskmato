@@ -45,7 +45,7 @@ struct TaskRowView: View {
             TaskNoteView(notes: notes, format: task.format)
           }
           TaskMetadataLabel(presenter: presenter, now: now)
-          if showsParentContext, let parentTitle = task.parentTitle {
+          if showsParentContext, let parentTitle = task.displayParentTitle {
             Text(AppLabels.Task.parentContext(parentTitle))
               .font(.taskLineage)
               .foregroundStyle(.tertiary)
