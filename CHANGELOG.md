@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.9.0](https://github.com/richwklein/taskmato/compare/v1.8.0...v1.9.0) (2026-12-07)
+
+
+### Features
+
+* **obsidian:** render wikilinks as aliases and Obsidian links in task titles ([#678](https://github.com/richwklein/taskmato/issues/678)) ([36dd4cb](https://github.com/richwklein/taskmato/commit/36dd4cb305eaacbbb6ec3284fb01aa8f1c788536))
+* **obsidian:** support nested subtasks in vault notes ([#674](https://github.com/richwklein/taskmato/issues/674)) ([f5c7714](https://github.com/richwklein/taskmato/commit/f5c77140030f8856001e2b5f7a3fde00fab4229b))
+
+
+### Miscellaneous Chores
+
+* **deps:** bump github/codeql-action from 4.39.3 to 4.39.4 in the third-party-actions group ([#667](https://github.com/richwklein/taskmato/issues/667)) ([1e9ea8f](https://github.com/richwklein/taskmato/commit/1e9ea8fa872859b4e758c9e48572e15ba8ca8e4b))
+* **deps:** bump github/codeql-action from 4.39.4 to 4.39.5 in the third-party-actions group ([#679](https://github.com/richwklein/taskmato/issues/679)) ([d1da83e](https://github.com/richwklein/taskmato/commit/d1da83ec5eca49bd261eb6668644603ecac6d0a5))
+* **deps:** refresh lockfile ([#676](https://github.com/richwklein/taskmato/issues/676)) ([b69e94b](https://github.com/richwklein/taskmato/commit/b69e94ba8987d8716c65cb77c185c23da2004199))
+* **deps:** upgrade pnpm to 11.29.0 ([#669](https://github.com/richwklein/taskmato/issues/669)) ([b1cd018](https://github.com/richwklein/taskmato/commit/b1cd01890ef0c23096b6ae5a1b527ba0c5f4789d))
+
 ## [1.8.0](https://github.com/richwklein/taskmato/compare/v1.7.0...v1.8.0) (2026-11-25)
 
 
