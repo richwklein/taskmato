@@ -10,7 +10,7 @@ Breaking changes: append `!` (e.g., `feat!: rename public API`) or include a `BR
 
 Examples:
 
-```
+```text
 feat(auth): add SSO sign-in
 fix: stop crashing on empty search results
 chore(deps): bump astro to 6.2.0
@@ -21,13 +21,13 @@ docs: clarify deployment steps
 
 - `main` is protected by a ruleset.
 - Work happens on feature branches. PRs only — no direct pushes to `main`.
-- Merges must be squash or rebase. No merge commits.
+- Merges are squash only. No merge commits or rebase merges.
 - Branch must be up to date with `main` before merging (strict status checks).
 - Commits must be signed (SSH or GPG signing required by ruleset).
 
 ## Verify commits are signed
 
-```
+```sh
 git log --show-signature -1
 ```
 
