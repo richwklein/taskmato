@@ -219,11 +219,11 @@ extension ObsidianProvider {
     switch result {
     case .sameFile(let lines):
       try fileIO.write(lines, replacing: source)
-    case .movedOut(let sourceLines, let descendants):
+    case .movedOut(let sourceLines, let move):
       let destination = try fileIO.read(context.vaultURL.appending(path: context.targetRelPath))
       let destinationLines = try ObsidianLineEditor.insertMoved(
         context.draft, into: destination.lines, list: context.targetRelPath,
-        carrying: descendants)
+        carrying: move)
       try fileIO.verify(source)
       try fileIO.write(destinationLines, replacing: destination)
       do {

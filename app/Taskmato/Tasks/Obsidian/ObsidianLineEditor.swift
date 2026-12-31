@@ -42,13 +42,19 @@ nonisolated enum ObsidianLineEditor {
     var parentFingerprint: String?
   }
 
+  /// Content that moves with a task but is not part of the editable draft.
+  nonisolated struct Move {
+    let schedule: ObsidianTaskParser.Schedule
+    let descendants: [String]
+  }
+
   /// How an update applies to the file the task currently lives in.
   nonisolated enum UpdateResult {
     /// The task stays in its file; the associated lines are that file's new content.
     case sameFile([String])
     /// The task moves to another file; `source` is the file without the task's subtree, and
-    /// `carrying` holds the rebased descendant lines to write after the moved task.
-    case movedOut(source: [String], carrying: [String])
+    /// `carrying` holds its schedule and rebased descendant lines.
+    case movedOut(source: [String], carrying: Move)
   }
 
   // MARK: - Operations
@@ -111,15 +117,16 @@ nonisolated enum ObsidianLineEditor {
     _ draft: TaskDraft,
     into lines: [String],
     list: String,
-    carrying descendants: [String] = []
+    carrying move: Move
   ) throws -> [String] {
     var lines = lines
     let index = try insertionIndex(forSection: draft.section, in: lines, list: list)
     let style = style(forInsertionAt: index, in: lines, section: draft.section)
-    let (taskLine, noteLines) = formatLines(for: draft, orderedNumber: style.orderedNumber)
+    let (taskLine, noteLines) = formatLines(
+      for: draft, orderedNumber: style.orderedNumber, schedule: move.schedule)
     lines.insert(
       contentsOf: terminated([taskLine] + noteLines, with: dominantEnding(of: lines))
-        + descendants,
+        + move.descendants,
       at: index)
     return lines
   }
@@ -128,7 +135,7 @@ nonisolated enum ObsidianLineEditor {
   /// section are unchanged and otherwise removing it for reinsertion.
   ///
   /// A move within the file is completed here; a move to another file returns the source lines
-  /// and leaves the destination insertion to ``insertMoved(_:into:list:)``.
+  /// and leaves the destination insertion to ``insertMoved(_:into:list:carrying:)``.
   static func update(
     _ identity: ObsidianTaskIdentity.Components,
     in lines: [String],
@@ -139,13 +146,15 @@ nonisolated enum ObsidianLineEditor {
     var lines = lines
     let target = try lineRange(for: identity, in: lines, ref: nativeID)
     let taskIndex = target.taskIndex
+    var original = lines[taskIndex]
+    let schedule = ObsidianTaskParser().extractSchedule(from: &original)
     let currentSection = section(ofLineAt: taskIndex, in: lines)
     let isSameFile = targetList == identity.fileRelativePath
 
     if isSameFile, draft.section == currentSection {
       let style = style(forTaskLine: lines[taskIndex])
       let (taskLine, noteLines) = formatLines(
-        for: draft, orderedNumber: style.orderedNumber, indent: target.indent)
+        for: draft, orderedNumber: style.orderedNumber, indent: target.indent, schedule: schedule)
       lines.replaceSubrange(
         taskIndex..<target.ownBlockEnd,
         with: terminated([taskLine] + noteLines, with: ending(of: lines[taskIndex])))
@@ -156,9 +165,9 @@ nonisolated enum ObsidianLineEditor {
       rebased($0, byRemoving: target.width)
     }
     lines.removeSubrange(taskIndex..<target.subtreeEnd)
-    guard isSameFile else { return .movedOut(source: lines, carrying: descendants) }
-    return .sameFile(
-      try insertMoved(draft, into: lines, list: targetList, carrying: descendants))
+    let move = Move(schedule: schedule, descendants: descendants)
+    guard isSameFile else { return .movedOut(source: lines, carrying: move) }
+    return .sameFile(try insertMoved(draft, into: lines, list: targetList, carrying: move))
   }
 
   /// Removes the task identified by `identity`, including its notes and every nested descendant.
@@ -267,23 +276,6 @@ nonisolated enum ObsidianLineEditor {
       index = line.index(after: index)
     }
     return String(line[index...])
-  }
-
-  /// Builds the task line and note lines for `draft` via ``ObsidianTaskLineFormatter``.
-  private static func formatLines(
-    for draft: TaskDraft,
-    orderedNumber: Int?,
-    indent: String = ""
-  ) -> (taskLine: String, noteLines: [String]) {
-    let formatter = ObsidianTaskLineFormatter()
-    let taskLine = formatter.formatLine(
-      title: draft.title,
-      orderedNumber: orderedNumber,
-      priority: draft.priority,
-      dueDate: draft.dueDate,
-      indent: indent
-    )
-    return (taskLine, formatter.formatNoteLines(draft.notes, indent: indent))
   }
 
   /// Returns the style for a new task inserted at `insertionIndex`.
@@ -469,4 +461,25 @@ nonisolated enum ObsidianLineEditor {
 nonisolated private func extraIndent(_ indent: String?, beyond base: String) -> String? {
   guard let indent, indent.hasPrefix(base), indent.count > base.count else { return nil }
   return String(indent.dropFirst(base.count))
+}
+
+/// Builds the task line and note lines for `draft` via ``ObsidianTaskLineFormatter``.
+nonisolated private func formatLines(
+  for draft: TaskDraft,
+  orderedNumber: Int?,
+  indent: String = "",
+  schedule: ObsidianTaskParser.Schedule? = nil
+) -> (taskLine: String, noteLines: [String]) {
+  let formatter = ObsidianTaskLineFormatter()
+  let taskLine = formatter.formatLine(
+    title: draft.title,
+    orderedNumber: orderedNumber,
+    priority: draft.priority,
+    startDate: schedule?.startDate,
+    scheduledDate: schedule?.scheduledDate,
+    scheduledMarker: schedule?.scheduledMarker ?? "⏰",
+    dueDate: draft.dueDate,
+    indent: indent
+  )
+  return (taskLine, formatter.formatNoteLines(draft.notes, indent: indent))
 }
