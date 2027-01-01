@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.9.0](https://github.com/richwklein/taskmato/compare/v1.8.0...v1.9.0) (2027-01-01)
+
+
+### Features
+
+* **obsidian:** render wikilinks as aliases and Obsidian links in task titles ([#678](https://github.com/richwklein/taskmato/issues/678)) ([36dd4cb](https://github.com/richwklein/taskmato/commit/36dd4cb305eaacbbb6ec3284fb01aa8f1c788536))
+* **obsidian:** support nested subtasks in vault notes ([#674](https://github.com/richwklein/taskmato/issues/674)) ([f5c7714](https://github.com/richwklein/taskmato/commit/f5c77140030f8856001e2b5f7a3fde00fab4229b))
+
+
+### Miscellaneous Chores
+
+* **audit:** sync files with template ([#691](https://github.com/richwklein/taskmato/issues/691)) ([51a73b0](https://github.com/richwklein/taskmato/commit/51a73b0663221456f49640fdf56f88fb055d1365))
+* **deps-dev:** bump prettier from 3.10.1 to 3.10.2 in /site in the prettier group across 1 directory ([#684](https://github.com/richwklein/taskmato/issues/684)) ([6b8bec9](https://github.com/richwklein/taskmato/commit/6b8bec9eb0273ffb82eccffd5f4040db91d16a9d))
+* **deps-dev:** bump the eslint group across 1 directory with 4 updates ([#689](https://github.com/richwklein/taskmato/issues/689)) ([daff4d3](https://github.com/richwklein/taskmato/commit/daff4d3c8d77a9a826ea6512351d1d0637052341))
+* **deps:** bump github/codeql-action from 4.39.3 to 4.39.4 in the third-party-actions group ([#667](https://github.com/richwklein/taskmato/issues/667)) ([1e9ea8f](https://github.com/richwklein/taskmato/commit/1e9ea8fa872859b4e758c9e48572e15ba8ca8e4b))
+* **deps:** bump github/codeql-action from 4.39.4 to 4.39.5 in the third-party-actions group ([#679](https://github.com/richwklein/taskmato/issues/679)) ([d1da83e](https://github.com/richwklein/taskmato/commit/d1da83ec5eca49bd261eb6668644603ecac6d0a5))
+* **deps:** bump the third-party-actions group across 1 directory with 3 updates ([#690](https://github.com/richwklein/taskmato/issues/690)) ([f489ad9](https://github.com/richwklein/taskmato/commit/f489ad9c1667b1d2c9b596a191d91eb183743f32))
+* **deps:** refresh lockfile ([#676](https://github.com/richwklein/taskmato/issues/676)) ([b69e94b](https://github.com/richwklein/taskmato/commit/b69e94ba8987d8716c65cb77c185c23da2004199))
+* **deps:** refresh lockfile ([#682](https://github.com/richwklein/taskmato/issues/682)) ([ea993e5](https://github.com/richwklein/taskmato/commit/ea993e53d25a75b6ce3560368f21a705126872c4))
+* **deps:** refresh lockfile ([#693](https://github.com/richwklein/taskmato/issues/693)) ([3645952](https://github.com/richwklein/taskmato/commit/36459526f10ddaa48c8d7eb849e758d1fd5b7592))
+* **deps:** upgrade pnpm to 11.29.0 ([#669](https://github.com/richwklein/taskmato/issues/669)) ([b1cd018](https://github.com/richwklein/taskmato/commit/b1cd01890ef0c23096b6ae5a1b527ba0c5f4789d))
+
 ## [1.8.0](https://github.com/richwklein/taskmato/compare/v1.7.0...v1.8.0) (2026-11-25)
 
 
