@@ -34,6 +34,7 @@ nonisolated private struct ModelTask {
   /// Index just past the last line nested under the task.
   var subtreeEnd: Int
   let title: String
+  let dates: String
   let isOpen: Bool
   var notes: String?
   /// Position in the model's task list of the nearest task ancestor.
@@ -152,14 +153,18 @@ nonisolated private final class VaultBuilder {
     let trailing = Bool.random(using: &rng) ? "  " : ""
     let indent = String(repeating: unit, count: depth)
     let taskIndex = lines.count
-    lines.append(indent + marker + title + trailing)
+    // Vary the fields the editor cannot change without shifting the generator's random sequence.
+    let start = taskIndex.isMultiple(of: 2) ? " 🛫 2026-01-04" : ""
+    let scheduled = taskIndex.isMultiple(of: 3) ? " ⏰ 2026-01-05" : ""
+    let dates = start + scheduled
+    lines.append(indent + marker + title + dates + trailing)
 
     let parent = ancestors.last(where: \.isTask)
     let modelIndex = tasks.count
     tasks.append(
       ModelTask(
         taskIndex: taskIndex, blockEnd: taskIndex + 1, subtreeEnd: taskIndex + 1, title: title,
-        isOpen: isOpen, notes: nil, parent: parent?.modelIndex,
+        dates: dates, isOpen: isOpen, notes: nil, parent: parent?.modelIndex,
         contextTitle: parent?.text ?? ancestors.last?.text, descendantCount: 0, indent: indent))
 
     emitNotes(indent: indent)
@@ -361,6 +366,8 @@ nonisolated struct ObsidianGeneratedVaultTests {
       #expect(output[task.taskIndex].hasPrefix(task.indent), "\(context)")
       let edited = parseOpen(output).first { lineNumber(of: $0) == task.taskIndex + 1 }
       #expect(edited?.title == "Edited", "\(context)")
+      #expect(edited?.startDate == item.startDate, "\(context)")
+      #expect(edited?.scheduledDate == item.scheduledDate, "\(context)")
       #expect(edited?.notes == task.notes, "\(context)")
       #expect(edited?.descendantCount == task.descendantCount, "\(context)")
     }
@@ -396,7 +403,8 @@ nonisolated struct ObsidianGeneratedVaultTests {
           ? String(line.dropFirst(task.indent.count)) : line
       }
       let expected =
-        ["## Target", "- [ ] Existing", "- [ ] \(task.title)"] + noteLines + rebased + [""]
+        ["## Target", "- [ ] Existing", "- [ ] \(task.title)\(task.dates)"] + noteLines + rebased
+        + [""]
       #expect(output == expected, "\(context)")
 
       let arrived = parseOpen(output, file: "dest.md").first { $0.title == task.title }

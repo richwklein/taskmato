@@ -310,8 +310,7 @@ nonisolated struct ObsidianTaskParser: Sendable {
 
     let priority = Self.extractPriority(from: &text)
     let dueDate = extractDate(emoji: "📅", from: &text)
-    let scheduledDate = extractDate(emoji: "⏰", from: &text)
-    let startDate = extractDate(emoji: "🛫", from: &text)
+    let schedule = extractSchedule(from: &text)
     let title = text.trimmingCharacters(in: .whitespaces)
 
     return TaskItem(
@@ -321,8 +320,8 @@ nonisolated struct ObsidianTaskParser: Sendable {
       format: .markdown,
       priority: priority,
       dueDate: dueDate,
-      scheduledDate: scheduledDate,
-      startDate: startDate,
+      scheduledDate: schedule.scheduledDate,
+      startDate: schedule.startDate,
       list: context.list,
       section: entry.section,
       sourceURL: obsidianURL(vaultName: context.vaultName, filePath: context.fileRelativePath),
@@ -340,8 +339,7 @@ nonisolated struct ObsidianTaskParser: Sendable {
     let completedAt = extractDate(emoji: "✅", from: &text)
     let priority = Self.extractPriority(from: &text)
     let dueDate = extractDate(emoji: "📅", from: &text)
-    let scheduledDate = extractDate(emoji: "⏰", from: &text)
-    let startDate = extractDate(emoji: "🛫", from: &text)
+    let schedule = extractSchedule(from: &text)
     let title = text.trimmingCharacters(in: .whitespaces)
 
     return TaskItem(
@@ -351,8 +349,8 @@ nonisolated struct ObsidianTaskParser: Sendable {
       format: .markdown,
       priority: priority,
       dueDate: dueDate,
-      scheduledDate: scheduledDate,
-      startDate: startDate,
+      scheduledDate: schedule.scheduledDate,
+      startDate: schedule.startDate,
       list: context.list,
       section: entry.section,
       sourceURL: obsidianURL(vaultName: context.vaultName, filePath: context.fileRelativePath),
@@ -433,8 +431,26 @@ nonisolated struct ObsidianTaskParser: Sendable {
     var text = ObsidianTaskIdentity.stripTaskMarker(from: droppingCarriageReturn(rawLine))
     if isCompletedTask(rawLine) { _ = extractDateString(emoji: "✅", from: &text) }
     _ = extractPriority(from: &text)
-    for emoji in ["📅", "⏰", "🛫"] { _ = extractDateString(emoji: emoji, from: &text) }
+    _ = extractDateString(emoji: "📅", from: &text)
+    _ = ObsidianTaskParser().extractSchedule(from: &text)
     return text.trimmingCharacters(in: .whitespaces)
+  }
+
+  /// The dates the edit sheet does not expose, including the vault's choice of scheduled marker.
+  nonisolated struct Schedule {
+    let startDate: Date?
+    let scheduledDate: Date?
+    let scheduledMarker: String
+  }
+
+  /// Removes the start and scheduled fields from a task line for parsing or rewriting.
+  func extractSchedule(from text: inout String) -> Schedule {
+    let scheduled = extractDate(emoji: "⏰", from: &text)
+    let hourglass = scheduled == nil ? extractDate(emoji: "⏳", from: &text) : nil
+    return Schedule(
+      startDate: extractDate(emoji: "🛫", from: &text),
+      scheduledDate: scheduled ?? hourglass,
+      scheduledMarker: hourglass == nil ? "⏰" : "⏳")
   }
 
   /// Removes `emoji YYYY-MM-DD` from `text` and returns the parsed `Date`, or `nil` if absent/malformed.

@@ -193,19 +193,29 @@ struct ObsidianCharacterizationTests {
     #expect(tasks.last?.notes == nil)
   }
 
-  /// An in-place edit rewrites the line from the draft, which carries no scheduled or start
-  /// date, so both are dropped.
-  @Test func characterization_editDropsScheduledAndStartDates() async throws {
+  /// The edit sheet has no controls for the task's scheduled and start dates.
+  @Test(arguments: ["⏰", "⏳"])
+  func regression_editKeepsScheduledAndStartDates(marker: String) async throws {
     let vault = try makeVault()
     defer { try? FileManager.default.removeItem(at: vault) }
-    try write("- [ ] Plan ⏰ 2026-01-05 🛫 2026-01-04 📅 2026-01-09", at: "tasks.md", in: vault)
+    let line = "- [ ] Plan \(marker) 2026-01-05 🛫 2026-01-04 📅 2026-01-09"
+    try write(line, at: "tasks.md", in: vault)
     let provider = makeProvider(vaultURL: vault)
     let task = try #require((try await provider.tasks(in: nil)).first)
     #expect(task.scheduledDate != nil)
     #expect(task.startDate != nil)
 
-    try await provider.updateTask(task.id, draft: unchangedDraft(for: task))
+    var draft = unchangedDraft(for: task)
+    try await provider.updateTask(task.id, draft: draft)
 
-    #expect(try read("tasks.md", in: vault) == "- [ ] Plan 📅 2026-01-09")
+    let saved = try read("tasks.md", in: vault)
+    let dates = "🛫 2026-01-04 \(marker) 2026-01-05"
+    #expect(saved == "- [ ] Plan \(dates) 📅 2026-01-09")
+    let edited = try #require(parse(saved).first)
+    draft.title = "Revised"
+    draft.dueDate = nil
+    try await provider.updateTask(edited.id, draft: draft)
+
+    #expect(try read("tasks.md", in: vault) == "- [ ] Revised \(dates)")
   }
 }

@@ -314,7 +314,7 @@ struct ObsidianProviderWritableTests {
     try write(
       """
       ## Section A
-      - [ ] Move me
+      - [ ] Move me ⏳ 2026-01-05
 
       ## Section B
       4. [x] Existing
@@ -331,7 +331,7 @@ struct ObsidianProviderWritableTests {
 
       ## Section B
       4. [x] Existing
-      5. [ ] Move me
+      5. [ ] Move me ⏳ 2026-01-05
       """
     #expect(content == expected)
   }
@@ -339,7 +339,7 @@ struct ObsidianProviderWritableTests {
   @Test func updateTaskMovesToADifferentFile() async throws {
     let vault = try makeVault()
     defer { try? FileManager.default.removeItem(at: vault) }
-    try write("1. [ ] Move me", at: "source.md", in: vault)
+    try write("1. [ ] Move me 🛫 2026-01-04", at: "source.md", in: vault)
     try write("9. [x] Existing", at: "dest.md", in: vault)
     let provider = makeProvider(vaultURL: vault)
     let ref = TaskRef(providerID: "obsidian", nativeID: "source.md:1")
@@ -348,7 +348,7 @@ struct ObsidianProviderWritableTests {
     draft.listID = "dest.md"
     try await provider.updateTask(ref, draft: draft)
     #expect(try read("source.md", in: vault).isEmpty)
-    #expect(try read("dest.md", in: vault) == "9. [x] Existing\n10. [ ] Move me")
+    #expect(try read("dest.md", in: vault) == "9. [x] Existing\n10. [ ] Move me 🛫 2026-01-04")
   }
 
   @Test func updateTaskThrowsForStaleRef() async throws {

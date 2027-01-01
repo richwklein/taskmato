@@ -24,7 +24,8 @@ nonisolated struct ObsidianTaskLineFormatter: Sendable {
   ///   - orderedNumber: The literal list number to emit for ordered tasks, or `nil` for unordered.
   ///   - priority: Appended as the matching priority emoji, omitted for `.none`.
   ///   - startDate: Appended as `🛫 yyyy-MM-dd`, when present.
-  ///   - scheduledDate: Appended as `⏰ yyyy-MM-dd`, when present.
+  ///   - scheduledDate: Appended with the scheduled marker, when present.
+  ///   - scheduledMarker: Preserve an existing `⏳` or use Taskmato's default `⏰`.
   ///   - dueDate: Appended as `📅 yyyy-MM-dd`, when present.
   ///   - indent: Leading whitespace written before the list marker.
   /// - Returns: The formatted task line, with no trailing newline.
@@ -35,6 +36,7 @@ nonisolated struct ObsidianTaskLineFormatter: Sendable {
     priority: TaskPriority = .none,
     startDate: Date? = nil,
     scheduledDate: Date? = nil,
+    scheduledMarker: String = "⏰",
     dueDate: Date? = nil,
     indent: String = ""
   ) -> String {
@@ -48,7 +50,7 @@ nonisolated struct ObsidianTaskLineFormatter: Sendable {
       line += " 🛫 \(dateString(startDate))"
     }
     if let scheduledDate {
-      line += " ⏰ \(dateString(scheduledDate))"
+      line += " \(scheduledMarker) \(dateString(scheduledDate))"
     }
     if let dueDate {
       line += " 📅 \(dateString(dueDate))"
